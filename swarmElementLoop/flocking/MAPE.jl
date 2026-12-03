@@ -1,6 +1,11 @@
 include("FlockingCROM.jl")
 include("functions.jl")
 
+
+#TODO: include case, when Deputy or Follower is lost unexpectedly 
+# --> drive to the last position of the "predecessor"
+
+
 # Constants for the following Distance and Offset
 xDist = 0.25
 yDist = 0.15

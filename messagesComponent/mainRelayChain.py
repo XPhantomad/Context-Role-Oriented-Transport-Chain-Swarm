@@ -26,6 +26,7 @@ msg_BaseStation = "BaseStation"
 msg_RelayChainIncomplete = "RelayChain incomplete"
 msg_RelayChainComplete = "RelayChain complete"
 msg_nothing = "nothing"
+msg_Disaster = "Disaster"
 
 
 # run robotSupervisor-Node
@@ -73,7 +74,9 @@ while(True):
         for color, blob in filteredBlobs.items():
             xAbs, yAbs = getGlobalCoordinates(blob.angle, blob.distance)
 
-            if color == "orange":
+            if color == "yellow":
+                messageList.append([msg_Disaster, xAbs, yAbs])
+            elif color == "orange":
                 messageList.append([msg_BaseStation, xAbs, yAbs])
             elif color == "red" and not any(msg[0] == msg_Connector for msg in messageList):
                 messageList.append([msg_Connector, xAbs, yAbs])

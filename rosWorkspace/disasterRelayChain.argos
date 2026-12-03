@@ -95,8 +95,8 @@
     <light id="Disaster"
            position="5,1,0.2"
            orientation="0,0,0"
-           color="red"
-           intensity="1.0"
+           color="yellow"
+           intensity="2.0"
            medium="leds" />
     <light id="BaseStation"
            position="-1,1.2,0.2"
