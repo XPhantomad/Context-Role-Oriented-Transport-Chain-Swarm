@@ -9,3 +9,4 @@ parameterized
 pyecore
 empy
 lark
+typing_extensions

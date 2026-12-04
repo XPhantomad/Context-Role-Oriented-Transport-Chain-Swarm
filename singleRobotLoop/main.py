@@ -69,7 +69,8 @@ print("Staaaart")
 
 waiting = StateImpl(1, "waiting", 0.0)
 driving = StateImpl(2, "driving", float(config["SRL"]["drivingSpeed"]))  # 5.0 for Flocking ; 1.0 for Transport Chain
-leading = StateImpl(3, "leading", 0.5)  
+leading = StateImpl(3, "leading", 0.5)
+following = StateImpl(4, "following", 1.5)  
 load = StateImpl(5, "load", 0.0, True, False)
 unload = StateImpl(6, "unload", 0.0, False, True)
 
@@ -93,7 +94,7 @@ msg_Leader = MsgImpl(7, "Leader", "purple")
 msg_Deputy = MsgImpl(8, "Deputy", "cyan")
 msg_Follower = MsgImpl(9, "Follower", "orange")
 
-model = ModelImpl(None, [waiting, driving, leading, load, unload], [msg_joiner, msg_robotWithLoad, msg_Chainmember, msg_joinerLoading, msg_InformedExplorer, msg_BaseStation, msg_Connector, msg_RelayChainComplete, msg_RelayChainIncomplete, msg_nothing, msg_Leader, msg_Deputy, msg_Follower]) 
+model = ModelImpl(None, [waiting, driving, leading, load, unload, following], [msg_joiner, msg_robotWithLoad, msg_Chainmember, msg_joinerLoading, msg_InformedExplorer, msg_BaseStation, msg_Connector, msg_RelayChainComplete, msg_RelayChainIncomplete, msg_nothing, msg_Leader, msg_Deputy, msg_Follower]) 
 robot1=RobotImpl(0.0, 0.0, 0.0,0.0, 0.0, name, 1, config)
 robot1.setstate(waiting)
 robot1.setmessage(msg_nothing)
@@ -141,7 +142,7 @@ while(True):
         repulsion = np.array([0,0])
     
     # Plan - calculates and sets speeds for the robot
-    if(not robot1.getgoalReached() and (robot1.state == driving or robot1.state == leading)):
+    if(not robot1.getgoalReached() and (robot1.state == driving or robot1.state == leading or robot1.state==following)):
         robot1.calculateSpeeds(repulsion)
 
     # if goal reached or state != driving

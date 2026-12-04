@@ -62,9 +62,11 @@ class RobotImpl(Robot):
 
         if(abs(headingError) > ANGLE_TOLERANCE):
             self.speed = 0.0
-            self.rotationSpeed = ANGLE_GAIN * headingError * self.state.speedFactor
+            self.rotationSpeed = ANGLE_GAIN * headingError
             if abs(self.rotationSpeed) > MAX_SPEED_ROT:
                 self.rotationSpeed = (MAX_SPEED_ROT * -1.0) if self.rotationSpeed < 0 else MAX_SPEED_ROT
+            # multiply speed factor after max speed to reach higher speeds than normal
+            self.rotationSpeed = self.rotationSpeed * self.state.speedFactor            
             if abs(self.rotationSpeed) < MIN_SPEED_ROT:
                 self.rotationSpeed = MIN_SPEED_ROT * -1.0 if self.rotationSpeed < 0 else MIN_SPEED_ROT
 
@@ -72,7 +74,8 @@ class RobotImpl(Robot):
             self.rotationSpeed = 0.0 
             self.speed = GAIN * distanceToTarget
             self.speed = self.speed if self.speed<MAX_SPEED else MAX_SPEED 
-            self.speed = self.speed * self.state.speedFactor # speed factor has a value between 0 and 1
+            # multiply speed factor after max speed to reach higher speeds than normal
+            self.speed = self.speed * self.state.speedFactor
             self.speed = self.speed if self.speed>MIN_SPEED else MIN_SPEED
             
             

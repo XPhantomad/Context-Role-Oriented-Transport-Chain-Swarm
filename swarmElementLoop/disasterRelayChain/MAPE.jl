@@ -9,7 +9,7 @@ MIN_TRANSFERPOINT_DISTANCE = 0.2   # if to low: robot does not move; if to high:
 ROBOT_PROXIMITY = 0.2	# distance to the detected light blob of the other robot sufficient for load transfer procedure 
 
 EXPLORATION_POS1 = Position(1.0, -1.0) # do not change to values<0 (otherwise tests may crash)
-EXPLORATION_POS2 = Position(6.0, 3.0) 
+EXPLORATION_POS2 = Position(4.0, 2.0) 
 
 # Message Types
 msg_InformedExplorer = "Informed Explorer"
@@ -137,24 +137,13 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 	## 00 If Successor of a Relay has the Color Magenta --> Trigger Chain Flip and switch its color 
 	## 00 If Relay Robot lost one of its Pred or Succ --> Flip Chain back
 		#--> drive to Pred. Position to close Lack in the Chain (mentioned in Plan step, if no pred is assigned to a relay robot)
-	
-#------------ shifted already to the end and make it more general
-	## 11 If Informed Explorer has reached the Connector Position and no other is there
-	# TODO: weiter ans Ende
-	# if hasRole(robotSelf, InformedExplorer, InitialTeam) && robotSelf.goalReached # && no connector perceived && disaster perceived
-	# 	# TODO: correct the disaster position if necessary
-	# 	disasterPos = getObjectsOfRole(getDynamicTeam(InitialTeam, 2), DisasterGuess)[1]
-	# 	@assignRoles DisasterChainTeam begin
-	# 		name = 3
-	# 		baseStation >> BaseStation()
-	# 		robotSelf >> Connector(getPositionOnBaseLine(disasterPos, RADIUS))
-	# 		disasterPos >> Disaster()
-	# 	end
-	# 	# dissolve initial team, because it is no longer needed
-	# 	disassignRoles(InitialTeam, 2)
-	# end
 
-	# Update Recruit, if Informed Robot moves
+	# 11 Reset Recruit to Explorer, if Informed Robot was lost
+	if hasRole(robotSelf, Recruit, InitialTeam) && infoInMessage(message, msg_InformedExplorer) == false 
+		disassignRoles(InitialTeam, 2)
+	end
+
+	# 11 Update Recruit, if Informed Robot moves
 	if hasRole(robotSelf, Recruit, InitialTeam) && infoInMessage(message, msg_InformedExplorer) != false 
 		println("update perceived Informed Explorer for Recruit -------------------")
 		perceivedRobot = PerceivedRobot("Dummy", infoInMessage(message, msg_InformedExplorer)) 
@@ -163,6 +152,7 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 			perceivedRobot >> InformedExplorer()
 		end
 	end 
+
 
 	## 22 ArrangeRelay: Relay perceived which is closer to the base than the current one --> assign new relay (Action updates the goal pos)
 	if hasRole(robotSelf, NewRelay, ArrangeRelayTeam) 
@@ -220,6 +210,7 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 		# Action Observer: drive around the Disaster and stay connected with exactly one Observer/Connector 
 			# no concrete position but a task --> 	
 			# goal fulfilled, when robot is in the distance of MAX-LightRange from another Observer AND perceives another observer/connector not closer than this range 	
+		# SPECIAL Case: Robot perceives only an observer --> drive to it in the first place (Which team? -> ArrangeObserver: Disaster is optional)
 
 	# C) Disaster perceived: become first Connector
 		# - assign DisasterChainTeam (robotSelf = Connector, Disaster-pos, Base Station-pos)
@@ -276,7 +267,7 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 	# F) Robot Detects the BaseStation and a part of the Relay Chain:
 		# - assign itself as BaseStationRelay and disassign other Relay Role
 		# - Trigger: CHAIN FLIP!!!!! -------------------------------------------------- 
-	elseif infoInMessage(message, msg_BaseStation) && hasRole(robotSelf, NewRelay, ArrangeRelayTeam)
+	elseif infoInMessage(message, msg_BaseStation)!=false && hasRole(robotSelf, NewRelay, ArrangeRelayTeam)
 		@changeRoles DisasterChainTeam 3 begin
 			robotSelf << Relay
 			robotSelf >> BaseStationRelay()
@@ -629,7 +620,7 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 				first_time = false
 			end
 		end
-		return position, "waiting", msg_nothing
+		return position, "driving", msg_nothing
 	end
 
 
@@ -641,7 +632,7 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 	
 	elseif hasRole(robotSelf, Recruit, InitialTeam)
 		leaderPos = getObjectsOfRole(getDynamicTeam(InitialTeam, 2), InformedExplorer)[1].position
-		return leaderPos, "driving", msg_nothing
+		return leaderPos, "following", msg_nothing
 
 	elseif hasRole(robotSelf, Connector, DisasterChainTeam)
 		#disasterPos = getObjectsOfRole(getDynamicTeam(InitialTeam, 2), DisasterGuess)[1]
@@ -666,9 +657,10 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 	# (Succesors will follow hopefully :) )
 	elseif hasRole(robotSelf, BaseStationRelay, DisasterChainTeam)
 		predecessorPos = getObjectsOfRole(getDynamicTeam(DisasterChainTeam, 3), Predecessor)[1].position
-		relayPos = 0.5*(predecessorPos+baseStation) # calculate the midpoint
-		print("baseConnector" * relayPos)
-		return relayPos, "driving", msg_RelayChainComplete
+		baseStationrelayPos = 0.5*(predecessorPos+baseStation) # calculate the Midpoint
+		print("base Station Relay pos ")
+		println(baseStationrelayPos)
+		return baseStationrelayPos, "driving", msg_RelayChainComplete
 
 	#=	
 
