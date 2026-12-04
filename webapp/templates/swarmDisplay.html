@@ -114,16 +114,17 @@
         return s.color !== ""; 
     }
 
-    const messageColorMap = {
-        "Joiner": "green",
-        "Robot with Load": "yellow",
-        "Chainmember(Join)": "magenta",
-        "Joiner with Loading State": "white",
-        "nothing": "black",
-        "Leader": "purple",
-        "Deputy": "cyan",
-        "Follower": "orange"
-    };
+    let messageColorMap = {};
+
+    async function loadMessages() {
+        const base = window.location.pathname.replace(/\/?$/, "/");
+        const res = await fetch(base + "config/messages.json");
+        if (!res.ok) throw new Error(`messages.json: ${res.status}`);
+        const messages = await res.json();
+        messageColorMap = Object.fromEntries(
+            Object.values(messages).map(m => [m.name, m.color])
+        );
+    }
 
     function unifyProperties(objects) {
 
@@ -389,18 +390,22 @@
             }
         }
     }
+    loadMessages()
+        .catch(err => console.error("Farben konnten nicht geladen werden:", err))
+        .finally(() => {
+            socket.on("updateSensorData", function (msg) {
+                let data = JSON.parse(msg);
+                //console.log(Object.fromEntries(swarmData))
+                
+                robotID = Object.keys(data)[0]
+                robot = data[Object.keys(data)[0]]
+                console.log(robotID)
+                console.log("robot Data")
+                console.log(robot)
+                generateOrUpdateTable(robotID, robot);
+            });
+        })
 
-    socket.on("updateSensorData", function (msg) {
-        let data = JSON.parse(msg);
-        //console.log(Object.fromEntries(swarmData))
-        
-        robotID = Object.keys(data)[0]
-        robot = data[Object.keys(data)[0]]
-        console.log(robotID)
-        console.log("robot Data")
-        console.log(robot)
-        generateOrUpdateTable(robotID, robot);
-    });
 </script>
 
 <div id="main-container">

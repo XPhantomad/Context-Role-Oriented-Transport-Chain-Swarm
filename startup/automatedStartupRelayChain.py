@@ -48,7 +48,7 @@ def start_robot(robot_name):
     print("start " + robot_name)
     start(["julia", f"{BASE}/swarmElementLoop/disasterRelayChain/main.jl", robot_name])
     wait_until_ready(robot_name)
-    start(["python3", f"{BASE}/singleRobotLoop/main.py", robot_name, "configTransportChain.ini"])
+    start(["python3", f"{BASE}/singleRobotLoop/main.py", robot_name, "config/configTransportChain.ini"])
     time.sleep(2)
     start(["python3", f"{BASE}/messagesComponent/mainRelayChain.py", robot_name])
 

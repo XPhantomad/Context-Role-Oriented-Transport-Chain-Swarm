@@ -1,0 +1,20 @@
+{
+    "Nothing":              { "id": 0, "name": "Nothing",               "color": "black"  },
+
+    "InformedExplorer":     { "id": 1, "name": "Informed Explorer",     "color": "white"  },
+    "BaseStation":          { "id": 2, "name": "BaseStation",           "color": "orange" },
+    "Disaster":             { "id": 3, "name": "Disaster",              "color": "yellow"   },
+    "Connector":            { "id": 4, "name": "Connector",             "color": "red"    },
+    "RelayChainIncomplete": { "id": 5, "name": "RelayChain incomplete", "color": "cyan"   },
+    "RelayChainComplete":   { "id": 6, "name": "RelayChain complete",   "color": "green"  },
+
+    "Joiner":               { "id": 100, "name": "Joiner",                    "color": "green"   },
+    "RobotWithLoad":        { "id": 101, "name": "Robot with Load",           "color": "yellow"  },
+    "ChainmemberJoin":      { "id": 102, "name": "Chainmember(Join)",         "color": "magenta" },
+    "JoinerLoading":        { "id": 103, "name": "Joiner with Loading State", "color": "white"   },
+    "Leader":               { "id": 104, "name": "Leader",                    "color": "purple"  },
+    "Deputy":               { "id": 105, "name": "Deputy",                    "color": "cyan"    },
+    "Follower":             { "id": 106, "name": "Follower",                  "color": "orange"  },
+    "Prey":                 { "id": 107, "name": "Prey",                      "color": "red"     }
+
+}

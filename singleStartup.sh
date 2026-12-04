@@ -22,7 +22,7 @@ else
     #tmux attach-session -t $SESSION_NAME 
 
 
-    sleep 10s
+    sleep 13s
 
     # Create a new session and name it
     tmux new-session -d -s $SESSION_NAME

@@ -1,6 +1,7 @@
 import atexit
 import socket
-from flask import Flask, render_template, request
+from pathlib import Path
+from flask import Flask, render_template, request, send_from_directory
 from flask_socketio import SocketIO
 from threading import Lock
 import os.path
@@ -17,6 +18,7 @@ thread_lock = Lock()
 HOST = "127.0.0.1"  
 PORT = 3004
 BUFFER_SIZE = 1024
+CONFIG_DIR = Path(__file__).resolve().parents[1] / "config"
 
 # full path is neccessary for the Systemtest
 app = Flask("swarmDisplay", template_folder=os.path.dirname(__file__) + "/templates/")
@@ -84,7 +86,9 @@ def index():
 
     return render_template('swarmDisplay.html') 
 
-
+@app.route('/config/messages.json')
+def messages_config():
+    return send_from_directory(CONFIG_DIR, 'messages.json')
 """
 Decorator for connect
 """

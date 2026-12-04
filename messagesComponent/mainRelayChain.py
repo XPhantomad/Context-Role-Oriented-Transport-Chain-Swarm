@@ -6,10 +6,23 @@ from utils.robotSupervisor import *
 import rclpy
 import socket
 import sys
+from pathlib import Path
+from types import SimpleNamespace
+from dataclasses import dataclass
 
+@dataclass(frozen=True)
+class Message:
+    id: int
+    name: str
+    color: str
 
 name = sys.argv[1]
 number = re.findall(r'\d+', name)
+
+CONFIG = Path(__file__).resolve().parents[1] / "config" / "messages.json"   # Pfad anpassen
+MESSAGES = {key: Message(**m) for key, m in json.loads(CONFIG.read_text(encoding="utf-8")).items()}
+Msg = SimpleNamespace(**MESSAGES)  
+
 
 global addr, udpClientSocket, bufferSize
 start = False
@@ -20,14 +33,23 @@ PORT = 2000+int(number[0])*2+1  # Port to listen on (non-privileged ports are > 
 addrPort = (HOST,PORT)
 
 #Message Types Disaster Relay Chain
-msg_InformedExplorer = "Informed Explorer"
-msg_Connector = "Connector"
-msg_BaseStation = "BaseStation"
-msg_RelayChainIncomplete = "RelayChain incomplete"
-msg_RelayChainComplete = "RelayChain complete"
-msg_nothing = "nothing"
-msg_Disaster = "Disaster"
-
+# msg_InformedExplorer = "Informed Explorer"
+# msg_Connector = "Connector"
+# msg_BaseStation = "BaseStation"
+# msg_RelayChainIncomplete = "RelayChain incomplete"
+# msg_RelayChainComplete = "RelayChain complete"
+# msg_nothing = "nothing"
+# msg_Disaster = "Disaster"
+DETECTABLE = (
+    Msg.Disaster,
+    Msg.BaseStation,
+    Msg.Connector,
+    Msg.RelayChainIncomplete,
+    Msg.RelayChainComplete,
+    Msg.InformedExplorer,
+)
+# Map of colors and according messages to reduce the IF-cascade for message interpretation
+MSG_BY_COLOR = {m.color: m for m in DETECTABLE}
 
 # run robotSupervisor-Node
 rclpy.init(args=None)
@@ -57,7 +79,7 @@ while(True):
     blobs = robotSupervisor.getBlobs()
     if blobs_old != [] and blobs == []: #send a last nothing message, before stop sending
         print("last message")
-        udpClientSocket.send(str.encode(json.dumps([[msg_nothing, 0, 0]])+ "\n"))
+        udpClientSocket.send(str.encode(json.dumps([[Msg.Nothing.name, 0, 0]])+ "\n"))
     
     messageList = []
     if blobs != []:
@@ -74,21 +96,24 @@ while(True):
         for color, blob in filteredBlobs.items():
             xAbs, yAbs = getGlobalCoordinates(blob.angle, blob.distance)
 
-            if color == "yellow":
-                messageList.append([msg_Disaster, xAbs, yAbs])
-            elif color == "orange":
-                messageList.append([msg_BaseStation, xAbs, yAbs])
-            elif color == "red" and not any(msg[0] == msg_Connector for msg in messageList):
-                messageList.append([msg_Connector, xAbs, yAbs])
-            elif color == "cyan" and not any(msg[0] == msg_RelayChainIncomplete for msg in messageList):
-                messageList.append([msg_RelayChainIncomplete, xAbs, yAbs])
-            elif color == "green":
-                messageList.append([msg_RelayChainComplete, xAbs, yAbs])
-            elif color == "magenta":
-                messageList.append([msg_InformedExplorer, xAbs, yAbs])
+            msg = MSG_BY_COLOR.get(color)
+            if msg:
+                messageList.append([msg.name, xAbs, yAbs])
+            # if color == "yellow":
+            #     messageList.append([msg_Disaster, xAbs, yAbs])
+            # elif color == "orange":
+            #     messageList.append([msg_BaseStation, xAbs, yAbs])
+            # elif color == "red" and not any(msg[0] == msg_Connector for msg in messageList):
+            #     messageList.append([msg_Connector, xAbs, yAbs])
+            # elif color == "cyan" and not any(msg[0] == msg_RelayChainIncomplete for msg in messageList):
+            #     messageList.append([msg_RelayChainIncomplete, xAbs, yAbs])
+            # elif color == "green":
+            #     messageList.append([msg_RelayChainComplete, xAbs, yAbs])
+            # elif color == "white":
+            #     messageList.append([msg_InformedExplorer, xAbs, yAbs])
             
         if messageList == []:                           # outdent for flocking
-            messageList.append([msg_nothing, 0, 0])
+            messageList.append([Msg.Nothing.name, 0, 0])
 
     # # EXTRA Flocking
     # angle = robotSupervisor.getGlobalLightAngle() 

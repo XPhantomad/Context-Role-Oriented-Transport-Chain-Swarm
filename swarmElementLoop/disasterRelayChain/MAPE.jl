@@ -1,3 +1,4 @@
+using JSON
 include("relayChainCROM.jl")
 include("functions.jl")
 
@@ -12,13 +13,26 @@ EXPLORATION_POS1 = Position(1.0, -1.0) # do not change to values<0 (otherwise te
 EXPLORATION_POS2 = Position(4.0, 2.0) 
 
 # Message Types
-msg_InformedExplorer = "Informed Explorer"
-msg_Connector = "Connector"
-msg_BaseStation = "BaseStation"
-msg_RelayChainIncomplete = "RelayChain incomplete"
-msg_RelayChainComplete = "RelayChain complete"
-msg_nothing = "nothing"
-msg_Disaster = "Disaster"
+# msg_InformedExplorer = "Informed Explorer"
+# msg_Connector = "Connector"
+# msg_BaseStation = "BaseStation"
+# msg_RelayChainIncomplete = "RelayChain incomplete"
+# msg_RelayChainComplete = "RelayChain complete"
+# msg_nothing = "nothing"
+# msg_Disaster = "Disaster"
+const CONFIG = normpath(joinpath(@__DIR__, "..", "..", "config", "messages.json"))
+include_dependency(CONFIG)
+const MESSAGES = JSON.parsefile(CONFIG)
+
+msgName(key) = MESSAGES[key]["name"]
+
+const msg_InformedExplorer     = msgName("InformedExplorer")
+const msg_Connector            = msgName("Connector")
+const msg_BaseStation          = msgName("BaseStation")
+const msg_RelayChainIncomplete = msgName("RelayChainIncomplete")
+const msg_RelayChainComplete   = msgName("RelayChainComplete")
+const msg_nothing              = msgName("Nothing")
+const msg_Disaster             = msgName("Disaster")
 
 # Initials
 baseStation = Position(-1.0,1.2)

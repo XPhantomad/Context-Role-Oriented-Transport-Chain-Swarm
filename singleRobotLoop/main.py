@@ -8,12 +8,17 @@ from modelImpl.robotModelImpl import *
 import re
 import sys
 import configparser
+from pathlib import Path
+from types import SimpleNamespace
 
 # cli arguments for robot name
 name = sys.argv[1]
 number = re.findall(r'\d+', name)   
 
-configFile = str(sys.argv[2])
+PARAM_CONFIG = Path(__file__).resolve().parents[1] / "config" / "configTransportChain.ini"
+
+CONFIG = Path(__file__).parents[1] / "config" / "messages.json"   # Pfad anpassen
+MESSAGES = json.loads(CONFIG.read_text(encoding="utf-8"))
 
 global addr, udpClientSocket, bufferSize
 addr = None
@@ -25,7 +30,7 @@ addrPort = (HOST,PORT)
 
 
 config = configparser.ConfigParser()
-config.read(configFile)
+config.read(PARAM_CONFIG)
 
 # Access values
 DIST_TOLERANCE = float(config["SRL"]["goalReachedTolerance"])
@@ -83,18 +88,20 @@ msg_joinerLoading = MsgImpl(5, "Joiner with Loading State", "white")
 msg_nothing =               MsgImpl(6, "nothing", "black")
 
 # EXTRA: Disaster Relay Chain
-msg_InformedExplorer =      MsgImpl(1, "Informed Explorer", "magenta")
+msg_InformedExplorer =      MsgImpl(1, "Informed Explorer", "white")
 msg_Connector =             MsgImpl(2, "Connector", "red")    
 msg_BaseStation =           MsgImpl(3, "BaseStation", "orange")
 msg_RelayChainIncomplete =  MsgImpl(4, "RelayChain incomplete", "cyan")
 msg_RelayChainComplete =    MsgImpl(5, "RelayChain complete", "green")
+
+msgList = [MsgImpl(m["id"], m["name"], m["color"]) for m in MESSAGES.values()]
 
 # EXTRA:Flocking
 msg_Leader = MsgImpl(7, "Leader", "purple")
 msg_Deputy = MsgImpl(8, "Deputy", "cyan")
 msg_Follower = MsgImpl(9, "Follower", "orange")
 
-model = ModelImpl(None, [waiting, driving, leading, load, unload, following], [msg_joiner, msg_robotWithLoad, msg_Chainmember, msg_joinerLoading, msg_InformedExplorer, msg_BaseStation, msg_Connector, msg_RelayChainComplete, msg_RelayChainIncomplete, msg_nothing, msg_Leader, msg_Deputy, msg_Follower]) 
+model = ModelImpl(None, [waiting, driving, leading, load, unload, following], msgList) 
 robot1=RobotImpl(0.0, 0.0, 0.0,0.0, 0.0, name, 1, config)
 robot1.setstate(waiting)
 robot1.setmessage(msg_nothing)
