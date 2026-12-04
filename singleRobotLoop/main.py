@@ -79,32 +79,14 @@ following = StateImpl(4, "following", 1.5)
 load = StateImpl(5, "load", 0.0, True, False)
 unload = StateImpl(6, "unload", 0.0, False, True)
 
-# Initial: Transport Chain
-msg_joiner = MsgImpl(1,"Joiner", "green")
-msg_robotWithLoad = MsgImpl(2, "Robot with Load", "yellow")
-#msg_prey = MsgImpl(3, "Prey", "red")
-msg_Chainmember= MsgImpl(4, "Chainmember(Join)", "magenta")
-msg_joinerLoading = MsgImpl(5, "Joiner with Loading State", "white")
-msg_nothing =               MsgImpl(6, "nothing", "black")
-
-# EXTRA: Disaster Relay Chain
-msg_InformedExplorer =      MsgImpl(1, "Informed Explorer", "white")
-msg_Connector =             MsgImpl(2, "Connector", "red")    
-msg_BaseStation =           MsgImpl(3, "BaseStation", "orange")
-msg_RelayChainIncomplete =  MsgImpl(4, "RelayChain incomplete", "cyan")
-msg_RelayChainComplete =    MsgImpl(5, "RelayChain complete", "green")
-
+# create object for all possible messages from the central config
 msgList = [MsgImpl(m["id"], m["name"], m["color"]) for m in MESSAGES.values()]
 
-# EXTRA:Flocking
-msg_Leader = MsgImpl(7, "Leader", "purple")
-msg_Deputy = MsgImpl(8, "Deputy", "cyan")
-msg_Follower = MsgImpl(9, "Follower", "orange")
 
 model = ModelImpl(None, [waiting, driving, leading, load, unload, following], msgList) 
 robot1=RobotImpl(0.0, 0.0, 0.0,0.0, 0.0, name, 1, config)
 robot1.setstate(waiting)
-robot1.setmessage(msg_nothing)
+robot1.setmessage(next((m for m in msgList if m.name == "nothing"), None))
 model.addRobot(robot1)
 
 
@@ -163,8 +145,8 @@ while(True):
     
     if (robot1.speed == 0.0):
         robotSupervisor.publishGripper(robot1.state.getgrip(), robot1.state.getrelease())
-    
-    robotSupervisor.publishLight(robot1.message.getledColor()) # TODO: with condition, publish only when changed
+
+    robotSupervisor.publishLight(robot1.message.getledColor() or  "black") # TODO: with condition, publish only when changed
     # if(measure):
     #     end = time.time()
     #     with open("timeSRL.txt", "a", encoding="utf-8") as f:

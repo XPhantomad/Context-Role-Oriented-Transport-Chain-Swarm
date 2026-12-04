@@ -12,9 +12,11 @@
     "RobotWithLoad":        { "id": 101, "name": "Robot with Load",           "color": "yellow"  },
     "ChainmemberJoin":      { "id": 102, "name": "Chainmember(Join)",         "color": "magenta" },
     "JoinerLoading":        { "id": 103, "name": "Joiner with Loading State", "color": "white"   },
-    "Leader":               { "id": 104, "name": "Leader",                    "color": "purple"  },
-    "Deputy":               { "id": 105, "name": "Deputy",                    "color": "cyan"    },
-    "Follower":             { "id": 106, "name": "Follower",                  "color": "orange"  },
-    "Prey":                 { "id": 107, "name": "Prey",                      "color": "red"     }
+    "Prey":                 { "id": 107, "name": "Prey",                      "color": "red"     },
 
+    "Leader":               { "id": 201,   "name": "Leader",                    "color": "purple"  },
+    "Deputy":               { "id": 202,   "name": "Deputy",                    "color": "cyan"    },
+    "Follower":             { "id": 203,   "name": "Follower",                  "color": "orange"  },
+    "GlobalLight":          { "id": 204,   "name": "GlobalLight",               "color": "red"    },
+    "Stopper":              { "id": 205,   "name": "Stopper",                   "color": "red"    }
 }
