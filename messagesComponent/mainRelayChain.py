@@ -33,13 +33,6 @@ PORT = 2000+int(number[0])*2+1  # Port to listen on (non-privileged ports are > 
 addrPort = (HOST,PORT)
 
 #Message Types Disaster Relay Chain
-# msg_InformedExplorer = "Informed Explorer"
-# msg_Connector = "Connector"
-# msg_BaseStation = "BaseStation"
-# msg_RelayChainIncomplete = "RelayChain incomplete"
-# msg_RelayChainComplete = "RelayChain complete"
-# msg_nothing = "nothing"
-# msg_Disaster = "Disaster"
 DETECTABLE = (
     Msg.Disaster,
     Msg.BaseStation,
@@ -87,7 +80,7 @@ while(True):
 
         for blob in blobs:
             # Filter out blobs behind the robot
-            if -1.3 < blob.angle < 1.3:
+            #if -1.3 < blob.angle < 1.3:
                 # take the blob, if the color is not in the dict or if it is closer than the former blob with this color
                 if blob.color not in filteredBlobs or blob.distance < filteredBlobs[blob.color].distance:
                     filteredBlobs[blob.color] = blob

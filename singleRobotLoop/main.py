@@ -86,7 +86,7 @@ msgList = [MsgImpl(m["id"], m["name"], m["color"]) for m in MESSAGES.values()]
 model = ModelImpl(None, [waiting, driving, leading, load, unload, following], msgList) 
 robot1=RobotImpl(0.0, 0.0, 0.0,0.0, 0.0, name, 1, config)
 robot1.setstate(waiting)
-robot1.setmessage(next((m for m in msgList if m.name == "nothing"), None))
+robot1.setmessage(next((m for m in msgList if m.name == "Nothing"), None))
 model.addRobot(robot1)
 
 

@@ -50,7 +50,7 @@ function getFirstTeam(object)
     end
 end
 
-function getPositionOnBaseLine(disaster::Position, radius)
+function getPositionOnBaseLine(disaster::Position, radius, offset=0.0)
 	global baseStation
 
 	vecDisasterBase = baseStation - disaster
@@ -62,6 +62,7 @@ function getPositionOnBaseLine(disaster::Position, radius)
     # Radius is larger than the distance between disastern and base station -> take base station
     radius >= dist && return baseStation
 
-    resultingPos = disaster + (radius / dist) * vecDisasterBase
+	right = Position(vecDisasterBase.y, -vecDisasterBase.x) # additional offset for the inverse direction (Base -> Disaster) if chain complete
+    resultingPos = disaster + (1 / dist) * (radius * vecDisasterBase + offset * right)
     return Position(round(resultingPos.x; digits=2), round(resultingPos.y; digits=2))
 end

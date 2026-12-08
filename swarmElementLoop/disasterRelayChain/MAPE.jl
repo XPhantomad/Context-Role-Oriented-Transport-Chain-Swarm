@@ -2,6 +2,12 @@ using JSON
 include("relayChainCROM.jl")
 include("functions.jl")
 
+# Team IDs
+# InitialTeam: 2
+# DisasterChainTeam: 3
+# ArrangeRelayTeam: 37
+# ArrangeObserverTeam: 77
+
 # Constants
 RADIUS = 0.7	 # of the Disaster
 RELAY_DISTANCE = 0.7
@@ -13,13 +19,6 @@ EXPLORATION_POS1 = Position(1.0, -1.0) # do not change to values<0 (otherwise te
 EXPLORATION_POS2 = Position(4.0, 2.0) 
 
 # Message Types
-# msg_InformedExplorer = "Informed Explorer"
-# msg_Connector = "Connector"
-# msg_BaseStation = "BaseStation"
-# msg_RelayChainIncomplete = "RelayChain incomplete"
-# msg_RelayChainComplete = "RelayChain complete"
-# msg_nothing = "nothing"
-# msg_Disaster = "Disaster"
 const CONFIG = normpath(joinpath(@__DIR__, "..", "..", "config", "messages.json"))
 include_dependency(CONFIG)
 const MESSAGES = JSON.parsefile(CONFIG)
@@ -51,52 +50,6 @@ function disassignAllRoles()
 		#end
     end
 end
-
-# function assignSingleRobotChainTeams(prey)
-# 	global nest, robotSelf
-# 	@assignRoles SingleRobotChainTeam begin
-# 		name = 2
-# 		nest >> Nest()
-# 		robotSelf >> ChainMember()
-# 		prey >> Prey()
-# 	end 
-# 	@assignRoles ChainTeam begin
-# 		name = 3
-# 		nest >> Nest()
-# 		getDynamicTeam(SingleRobotChainTeam, 2) >> SingleRobotChain()
-# 	end
-# end
-
-# function assignSingleRobotChainTeams(prey, load)
-# 	global nest, robotSelf
-# 	@assignRoles SingleRobotChainTeam begin
-# 		name = 2
-# 		nest >> Nest()
-# 		robotSelf >> ChainMember()
-# 		prey >> Prey()
-# 		load >> Load()
-# 	end 
-# 	@assignRoles ChainTeam begin
-# 		name = 3
-# 		nest >> Nest()
-# 		getDynamicTeam(SingleRobotChainTeam, 2) >> SingleRobotChain()
-# 		load >> Load()
-# 	end
-#end
-
-# function disassignJoinChainTeams()
-# 	# disassign JoinChainTeam and if Robot has no other Role the ChainTeam as well 
-# 	if length(keys(getRoles(robotSelf)[nothing])) > 1
-# 		@changeRoles ChainTeam 3 begin
-# 			getDynamicTeam(JoinChainTeam, 37) << RobotJoining
-# 		end
-# 	else		
-# 		disassignRoles(ChainTeam, 3)
-# 	end
-# 	disassignRoles(JoinChainTeam, 37)
-# 	robotSelf.goalGiven = false
-# end
-
 
 
 function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing}, Union{String, Nothing}, Union{String, Nothing}}
@@ -248,8 +201,23 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 			println("unexpected case at connector assignment ---------------------------  ---------")	
 			println(getRoles(robotSelf))
 		end
+	
+	# E) perceive Complete Relay Chain (whilst being in Arrange Relay Team)
+		# - assign itself the arrange observer team 
+		# - assign perceived part of the chain to the current observer role
+		# Action: drive in disaster direction along the chain
+	elseif infoInMessage(message, msg_RelayChainComplete) != false && (getRoles(robotSelf) == nothing || hasRole(robotSelf, NewRelay, ArrangeRelayTeam)) 
+		disassignAllRoles()
+		perceivedChainLink = PerceivedRobot("Dummy", infoInMessage(message, msg_RelayChainComplete))
+		@assignRoles ArrangeObserverTeam begin
+			name = 77
+			robotSelf >> NewObserver()
+			perceivedChainLink >> CurrentChainLink()
+		end
+		println("arrange observer started from Completet Chain on")
 
-	# E) Perceive part of the Relay Chain (or Connector) without being part of it
+
+	# F) Perceive part of the Relay Chain (or Connector) without being part of it
 		# - assign itself as Connector in the DisasterChainTeam and additionally in the RelayArrange Team
 		# Action: drive to free position in direction of the BaseStation
 	elseif !hasRole(robotSelf, Relay, DisasterChainTeam) && (infoInMessage(message, msg_Connector) != false || infoInMessage(message, msg_RelayChainIncomplete) != false)
@@ -273,12 +241,12 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 				perceivedRobot >> CurrentRelay() # assign the perceived relay, the robot has drive past 
 			end
 		else
-			println("unexpected case - ---------------------------  ---------")	
+			println("unexpected case - --------------------------- "*robotSelf.name *"---------")	
 			println(getRoles(robotSelf))
 		end
 	
 
-	# F) Robot Detects the BaseStation and a part of the Relay Chain:
+	# G) Robot Detects the BaseStation and a part of the Relay Chain:
 		# - assign itself as BaseStationRelay and disassign other Relay Role
 		# - Trigger: CHAIN FLIP!!!!! -------------------------------------------------- 
 	elseif infoInMessage(message, msg_BaseStation)!=false && hasRole(robotSelf, NewRelay, ArrangeRelayTeam)
@@ -289,8 +257,18 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 		end
 		disassignRoles(ArrangeRelayTeam, 37)
 
-	end
+	
 
+	# H) Chain Flip: if the successor shows RelayChainComplete 
+		# - change role of itself to RelayComplete
+		# INFO: the condition which checks whether the pred is gone must stand in front 
+	elseif infoInMessage(message, msg_RelayChainComplete) != false && hasRole(robotSelf, Relay, DisasterChainTeam)
+		@changeRoles DisasterChainTeam 3 begin
+			robotSelf << Relay
+			robotSelf >> RelayComplete()
+		end
+		println("switch to complete")
+	end
 
 	#3. Plan:
 
@@ -315,306 +293,7 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 		end	
 	end
 
-	# to close to nest --> skip role changes
-	if getDistance(robotSelf.position, nest) < (NEST_AND_PREY_LOADING_RANGE+0.15)
-		println("To close to nest")
-		open("time.txt", "a") do file
-			write(file, "to close to nest")
-		end
-
-	# robot is to close to prey AND has load --> skip role changes
-	elseif !timeout && getFirstTeam(robotSelf) !== nothing && robotSelf.load && getObjectsOfRole(getFirstTeam(robotSelf), Prey) != [] && getDistance(robotSelf.position, getObjectsOfRole(getFirstTeam(robotSelf), Prey)[1]) < (NEST_AND_PREY_LOADING_RANGE+0.15)
-		println("To close to prey")
-		open("time.txt", "a") do file
-			write(file, "to close to prey")
-		end
 	
-	# JoinChainmember which is ready to receive load perceived --> enable load transfer
-	elseif hasRole(robotSelf, ChainMember, JoinChainTeam) && infoInMessage(message,  msg_Joiner_Loading)!=false && robotSelf.load
-		# switch attribute of the JoinChainMember to LoadingActivated= true
-		if getDistance(infoInMessage(message,  msg_Joiner_Loading), robotSelf.position) <= ROBOT_PROXIMITY
-			joiner = getObjectsOfRole(getDynamicTeam(JoinChainTeam, 77), JoinChainMember)[1]
-			@changeRoles JoinChainTeam 77 begin
-				joiner << JoinChainMember
-				joiner >> JoinChainMember(true)
-			end	
-		end
-		open("time.txt", "a") do file
-			write(file, "Release Load (JoinChainTeam:ChainMember)")
-		end
-
-	# JoinChainMember has approximated to the perceived ChainMember --> switch to load state
-	elseif hasRole(robotSelf, JoinChainMember, JoinChainTeam) && robotSelf.proximity && !robotSelf.load && infoInMessage(message,  msg_Chainmember_Join)!=false
-		# switch attribute of the JoinChainMember to LoadingActivated = true
-		if getDistance(infoInMessage(message,  msg_Chainmember_Join), robotSelf.position) <= ROBOT_PROXIMITY
-			@changeRoles JoinChainTeam 37 begin
-				robotSelf << JoinChainMember
-				robotSelf >> JoinChainMember(true)
-			end		
-		end
-		open("time.txt", "a") do file
-			write(file, "Receive Load (JoinChainTeam:JoinChainMember)")
-		end
-
-	# robot with load disappeares --> fall back to last meaningful state
-	elseif hasRole(robotSelf, JoinChainMember, JoinChainTeam) && !robotSelf.load && ((infoInMessage(message,  msg_robotWithLoad)==false && infoInMessage(message, msg_Chainmember_Join)==false) || timeout) 
-		# if robot in ChainTeam or SingleRobotChainTeam --> remember old knowledge and drive to prey/predecessor
-		disassignJoinChainTeams()
-		println("disassign JoinChain1")
-		open("time.txt", "a") do file
-			write(file, "deactivateJoinChain() (JoinChainTeam:JoinChainMember)")
-		end
-
-	# joiner disappeares --> fall back to last meaningful state
-	elseif hasRole(robotSelf, ChainMember, JoinChainTeam) && ((infoInMessage(message, msg_Joiner)==false && infoInMessage(message, msg_Joiner_Loading)==false) || timeout)
-		@changeRoles ChainTeam 3 begin
-			getDynamicTeam(JoinChainTeam, 77) << RobotJoining
-		end
-		disassignRoles(JoinChainTeam, 77)
-		robotSelf.goalGiven = false
-		println("disassign JoinChain2")
-		open("time.txt", "a") do file
-			write(file, "deactivateJoinChain() (JoinChainTeam:ChainMember)")
-		end
-	
-	# timeout at pred/succ waiting point or prey/nest  --> fall back to the last meaningful state
-	elseif timeout 
-		# Robot is Intermediate with load --> remove successor, switch to tail
-		if robotSelf.load && hasRole(robotSelf, Intermediate, ChainTeam)
-
-			# TODO: Automate --> switch back to Tail automatically, if Successor of Intermediate is removed
-			if !isempty(getObjectsOfRole(getDynamicTeam(ChainTeam, 3), Successor))
-				@changeRoles ChainTeam 3 begin
-					getObjectsOfRole(getDynamicTeam(ChainTeam, 3), Successor)[1] << Successor
-				end
-			end
-			@changeRoles ChainTeam 3 begin
-				robotSelf << Intermediate
-				robotSelf >> Tail()
-			end
-			# END TODO: Automate
-			println("timeout: succ removed")
-
-		# Robot has no Prey in history and has no load --> switch back to Exploration
-		elseif getDynamicTeam(ChainTeam, 3) !== nothing && isempty(getObjectsOfRole(getDynamicTeam(ChainTeam, 3), Prey)) && !robotSelf.load
-			disassignAllRoles()
-			println("timeout: only chain disassigned")
-		
-		# Robot is Head or Tail and Prey is known --> switch back to SingleRobotChainTeam
-		# TODO: more history knwoledge of previous transfer points --> put it here
-		elseif hasRole(robotSelf, Head, ChainTeam) || hasRole(robotSelf, Tail, ChainTeam)
-			prey = getObjectsOfRole(getDynamicTeam(ChainTeam, 3), Prey)[1]
-			if robotSelf.load # robot is Head
-				load = getObjectsOfRole(getDynamicTeam(ChainTeam, 3), Load)[1]
-				disassignRoles(ChainTeam, 3)
-				assignSingleRobotChainTeams(prey, load)
-			else # robot is Tail
-				disassignRoles(ChainTeam, 3)
-				assignSingleRobotChainTeams(prey)
-			end
-
-		# Robot is Intermediate without load and knows the Prey --> remove Predecessor, switch to Head
-		elseif !robotSelf.load && hasRole(robotSelf, Intermediate, ChainTeam)
-			if !isempty(getObjectsOfRole(getDynamicTeam(ChainTeam, 3), Predecessor))
-				@changeRoles ChainTeam 3 begin
-					getObjectsOfRole(getDynamicTeam(ChainTeam, 3), Predecessor)[1] << Predecessor
-				end
-			end
-			@changeRoles ChainTeam 3 begin
-				robotSelf << Intermediate
-				robotSelf >> Head()
-			end
-			println("timeout: pred removed")
-		end
-		robotSelf.goalGiven = false
-		open("time.txt", "a") do file
-			write(file, "timeout")
-		end
-
-	# Prey detected initially or later on --> assign SingleRobot chain team, disassign JoinChainTeam
-	elseif infoInMessage(message, msg_prey)!=false
-		println("prey detected")
-		if hasRole(robotSelf, JoinChainMember, JoinChainTeam) 
-			disassignJoinChainTeams()
-			println("disassign JoinChain1 because of prey")
-		end
-		if getRoles(robotSelf) === nothing
-			prey = infoInMessage(message, msg_prey)
-			assignSingleRobotChainTeams(prey)
-		end
-		open("time.txt", "a") do file
-			write(file, "prey detected")
-		end
-
-	# Load transferred successfully: Joiner -> Intermediate or Tail
-	elseif hasRole(robotSelf, JoinChainMember, JoinChainTeam) && robotSelf.load
-		# robot is head and joins with other robot in SingleRobotChain-Mode 
-		if hasRole(robotSelf, Head, ChainTeam)
-			@changeRoles ChainTeam 3 begin
-				robotSelf << Head
-				robotSelf >> Intermediate()
-			end
-		# check that Chain Team has no Tail or Intermediate before assign self as Tail
-		# --> first real chain established
-		elseif isempty(getObjectsOfRole(getDynamicTeam(ChainTeam, 3), Tail)) && isempty(getObjectsOfRole(getDynamicTeam(ChainTeam, 3), Intermediate))		
-			@changeRoles ChainTeam 3 begin
-				robotSelf >> Tail()
-				# SPECIAL: only necessary if the robot has no Chain Role before
-				#getObjectsOfRole(getDynamicTeam(JoinChainTeam, 37), Load)[1] >> Load()
-			end
-		end
-		# robot returns from Nest and finds other Robot with Load -> do nothing -> except of the 3 standard role changes in this case
-		
-		# 3 standard role changes: 
-		transferpoint = Position(robotSelf.position.x, robotSelf.position.y)
-		# 1)remove current predecessor if one exists
-		if !isempty(getObjectsOfRole(getDynamicTeam(ChainTeam, 3), Predecessor))
-			@changeRoles ChainTeam 3 begin
-				getObjectsOfRole(getDynamicTeam(ChainTeam, 3), Predecessor)[1] << Predecessor
-			end
-		end
-		# 2)set perceived Chainmember as Predecessor and disassign JoinChainTeam
-		@changeRoles ChainTeam 3 begin
-			getObjectsOfRole(getDynamicTeam(JoinChainTeam, 37), ChainMember)[1] >> Predecessor(transferpoint)
-			getDynamicTeam(JoinChainTeam, 37) << RobotJoining
-		end	
-		disassignRoles(JoinChainTeam, 37)
-
-		# 3)disassign SingleRobot-Chain-Team if one exists and overtake Prey position to Chain
-		if getDynamicTeam(SingleRobotChainTeam, 2) !== nothing
-			@changeRoles ChainTeam 3 begin
-				getDynamicTeam(SingleRobotChainTeam, 2) << SingleRobotChain
-				getObjectsOfRole(getDynamicTeam(SingleRobotChainTeam, 2), Prey)[1] >> Prey()
-			end
-			disassignRoles(SingleRobotChainTeam, 2)
-		end
-		open("time.txt", "a") do file
-			write(file, "Load received (JoinChainTeam:JoinChainMember)")
-		end
-
-	# Load transferred successfully: Chainmember --> Intermediate or Head
-	elseif hasRole(robotSelf, ChainMember, JoinChainTeam) && !robotSelf.load
-		# robot drives to nest and ohter robot joins who takes the tail role for him
-		if hasRole(robotSelf, Tail, ChainTeam)
-			@changeRoles ChainTeam 3 begin
-				robotSelf << Tail
-				robotSelf >> Intermediate()
-			end
-		# check that Chain Team has no Head before assign self as Head	
-		elseif isempty(getObjectsOfRole(getDynamicTeam(ChainTeam, 3), Head)) && isempty(getObjectsOfRole(getDynamicTeam(ChainTeam, 3), Intermediate)) 
-			@changeRoles ChainTeam 3 begin
-				robotSelf >> Head()
-			end	
-		end
-		
-		# robot comes again from prey and other robot will join him --> do nothing --> except of the 3 standard role changes
-		
-		# 3 Standard role changes: 
-		transferpoint = Position(robotSelf.position.x, robotSelf.position.y)
-		# 1)remove current successor if one exists
-		if !isempty(getObjectsOfRole(getDynamicTeam(ChainTeam, 3), Successor))
-			@changeRoles ChainTeam 3 begin
-				getObjectsOfRole(getDynamicTeam(ChainTeam, 3), Successor)[1] << Successor
-			end
-		end
-
-		# 2)set perceived JoinChainMember as Successor and disassign JoinChainTeam
-		@changeRoles ChainTeam 3 begin
-			getObjectsOfRole(getDynamicTeam(JoinChainTeam, 77), JoinChainMember)[1] >> Successor(transferpoint)
-			getDynamicTeam(JoinChainTeam, 77) << RobotJoining
-		end
-		disassignRoles(JoinChainTeam, 77)
-		
-		# 3)disassign SingleRobot-Chain-Team if one exists and overtake Prey position to Chain
-		if getDynamicTeam(SingleRobotChainTeam, 2) !== nothing
-			@changeRoles ChainTeam 3 begin
-				getDynamicTeam(SingleRobotChainTeam, 2) << SingleRobotChain
-				getObjectsOfRole(getDynamicTeam(SingleRobotChainTeam, 2), Prey)[1] >> Prey()
-			end
-			disassignRoles(SingleRobotChainTeam, 2)
-		end
-		open("time.txt", "a") do file
-			write(file, "Load released (JoinChainTeam:ChainMember)")
-		end
-		
-	# Robot with load detected --> activate JoinChainTeam (if all constraints are fulfilled)
-	elseif !robotSelf.load && infoInMessage(message, msg_robotWithLoad)!=false && !hasRole(robotSelf, JoinChainMember, JoinChainTeam) && infoInMessage(message, msg_prey)==false
-		perceivedRobot = PerceivedRobot("Dummy", infoInMessage(message, msg_robotWithLoad), true) 
-		# IF Distance Robot to Nest >= Distance RobotwithLoad to Nest --> Robot is in wrong direction for Joining
-		if getDistance(robotSelf.position, nest)+MIN_TRANSFERPOINT_DISTANCE < getDistance(perceivedRobot.position, nest)
-			@assignRoles JoinChainTeam begin
-				name = 37
-				robotSelf >> JoinChainMember(false)
-				perceivedRobot >> ChainMember()
-			end
-			println("JoinChain executed")
-			
-			# case 1: robot is in chain/SingleRobotChain, and drives back to Prey emptily
-			if getDynamicTeam(ChainTeam, 3) !== nothing
-				@changeRoles ChainTeam 3 begin
-					getDynamicTeam(JoinChainTeam, 37) >> RobotJoining()
-				end
-			# case 2: robot is in exploration state
-			else 
-				@assignRoles ChainTeam begin
-					name = 3
-					nest >> Nest()
-					getDynamicTeam(JoinChainTeam, 37) >> RobotJoining()
-				end
-			end
-
-		else
-			println("wrong robot with load detected")
-		end
-		open("time.txt", "a") do file
-			write(file, "Robot with Load perceived")
-		end
-	# refresh RobotWithLoad Position -> renew the ChainMember(Join) role
-	elseif !robotSelf.load && infoInMessage(message, msg_Chainmember_Join)!=false && hasRole(robotSelf, JoinChainMember, JoinChainTeam)
-		#println("Robot with load Position updated----------------------------------------")
-		perceivedRobot = PerceivedRobot("Dummy", infoInMessage(message, msg_Chainmember_Join), true) 
-		@changeRoles JoinChainTeam 37 begin
-			getObjectsOfRole(getDynamicTeam(JoinChainTeam, 37), ChainMember)[1] << ChainMember
-			perceivedRobot >> ChainMember()
-		end
-		open("time.txt", "a") do file
-			write(file, "Drive to Perceived Robot (update)")
-		end
-
-	# Joiner detected, --> activate JoinChainTeam (only if no other robot, wich is already part of the JoinChainTeam is perceived)
-	elseif getRoles(robotSelf) != nothing && robotSelf.load && infoInMessage(message, msg_Joiner)!=false && !hasRole(robotSelf, ChainMember, JoinChainTeam) && infoInMessage(message, msg_Chainmember_Join)==false
-		
-		perceivedRobot = PerceivedRobot("Dummy", infoInMessage(message, msg_Joiner), false) 
-		
-		# check ditance to last transferpoint, to prevent that robot switch to chainmember(join) mode whilst rotating at the last transferpoint
-		role = getRoleOfTeam(getDynamicTeam(ChainTeam, 3), Predecessor)
-		if role === nothing || getDistance(role.transferpointReceive, robotSelf.position) > MIN_TRANSFERPOINT_DISTANCE
-			# filter out joiners, which are further afar from nest, than the robot itself
-			if getDistance(robotSelf.position, nest) > getDistance(perceivedRobot.position, nest)
-				@assignRoles JoinChainTeam begin
-					name = 77
-					robotSelf >> ChainMember()
-					perceivedRobot >> JoinChainMember(false)
-					# get Load from Team where Robot is in (SingleRobotChainTeam or ChainTeam)
-					getObjectsOfRole(getFirstTeam(robotSelf), Load)[1] >> Load()
-				end		
-				@changeRoles ChainTeam 3 begin
-					getDynamicTeam(JoinChainTeam, 77) >> RobotJoining()
-				end
-			else
-				println("wrong Joiner detected")
-			end
-		else
-			println("robot on rotate: Don't disturb :)")
-		end
-		open("time.txt", "a") do file
-			write(file, "Joiner perceived")
-		end
-	else
-		open("time.txt", "a") do file
-			write(file, "nothing changed")
-		end
-	end
 =#
 	#3. Plan ascertain the subsequent behavior based on the current state of the swarm runtime model
 
@@ -656,6 +335,15 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 
 		return pos, "driving", msg_Connector
 
+	elseif hasRole(robotSelf, NewObserver, ArrangeObserverTeam)
+		chainLink = getObjectsOfRole(getDynamicTeam(ArrangeObserverTeam, 77), CurrentChainLink)
+		if chainLink != nothing 
+			nextChainLinkPos = getPositionOnBaseLine(chainLink[1].position, -RELAY_DISTANCE, 0.4)
+			return nextChainLinkPos, "driving", msg_nothing # TODO -> shift to the end
+		else
+			println("-------------------observerPOS Calc not done now################")
+		end
+
 	elseif hasRole(robotSelf, NewRelay, ArrangeRelayTeam)
 		currentRelayPos = getObjectsOfRole(getDynamicTeam(ArrangeRelayTeam, 37), CurrentRelay)[1].position
 		nextRelayPos = getPositionOnBaseLine(currentRelayPos, RELAY_DISTANCE)
@@ -666,6 +354,11 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 		predecessorPos = getObjectsOfRole(getDynamicTeam(DisasterChainTeam, 3), Predecessor)[1].position
 		relayPos = getPositionOnBaseLine(predecessorPos, RELAY_DISTANCE)
 		return relayPos, "driving", msg_RelayChainIncomplete
+	
+	elseif hasRole(robotSelf, RelayComplete, DisasterChainTeam)
+		predecessorPos = getObjectsOfRole(getDynamicTeam(DisasterChainTeam, 3), Predecessor)[1].position
+		relayPos = getPositionOnBaseLine(predecessorPos, RELAY_DISTANCE)
+		return relayPos, "driving", msg_RelayChainComplete
 	
 	# Robot in BaseStation Relay role works similar to above, but initializes the CHAIN FLIP by exposing the complete Message
 	# (Succesors will follow hopefully :) )

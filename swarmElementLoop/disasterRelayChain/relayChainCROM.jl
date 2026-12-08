@@ -66,8 +66,9 @@ end
 	@role Connector << Robot <: RelayChainMemberType [0..1] begin  # is always required, but not always known
 		fixedPosition::Position # Position is always fixed and cannot change
 	end
-	# Intermediate of the Relay Chain
+	# Intermediate of the Relay Chain (first role for the incomplete state, latter for the completed state)
 	@role Relay << Robot <: RelayChainMemberType [0..1] begin end
+	@role RelayComplete << Robot <: RelayChainMemberType [0..1] begin end # distinction is necessary to guide the robots in the opposite direction, when the chain is already completed
 
 	# Robots standing around the Disaster
 	@role Observer << Robot [0..1] begin end
@@ -79,8 +80,8 @@ end
 @newDynamicTeam ArrangeObserverTeam begin	# required to lead a new Observer Robot around the Disaster to the next free position on the circle
 	@IDAttribute ID::Int64
 	@role NewObserver << Robot [1] begin end
-	@role DistantObserver << PerceivedRobot [0..1] begin end # far distant from the Connector
-	@role CloseObserver << PerceivedRobot [1] begin end # Perceived Observer closer to the Connector
+	@role CurrentObserver << PerceivedRobot [0..1] begin end #  Perceived Observer
+	@role CurrentChainLink << PerceivedRobot [0..1] begin end # Perceived Chain Link, if the Chain is complete and the robot has to follo it to the disaster to support the observer crew
 	@role Disaster << Position [0..1] begin end
 end
 
