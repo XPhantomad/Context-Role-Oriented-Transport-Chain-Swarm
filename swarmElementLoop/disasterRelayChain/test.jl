@@ -1,3 +1,4 @@
+
 mutable struct Position
     x::Float64
     y::Float64
@@ -22,24 +23,30 @@ distance(a::Position, b::Position) = norm(a - b)
 Punkt auf der Strecke disaster→base mit Abstand `radius` zu `disaster`.
 Liegt `base` näher als `radius`, wird `base` zurückgegeben.
 """
-function connector_point(disaster::Position, base::Position, radius::Real)
-    d    = base - disaster
-    print(d)
-    dist = norm(d)
-    print(dist)
-    dist == 0 && error("Disaster und BaseStation liegen aufeinander – Richtung undefiniert.")
+function getPositionOnBaseLine(disaster::Position, radius, offset=0.0)
+	baseStation = Position(-1, 1.2)
 
-    # Radius größer als die Strecke: auf BaseStation begrenzen
-    radius >= dist && return Position(base.x, base.y)
+	vecDisasterBase = baseStation - disaster
+	dist = hypot(vecDisasterBase.x, vecDisasterBase.y)
+	#print(dist)
 
-    return disaster + (radius / dist) * d
+    dist == 0 && error("Disaster and BaseStation are at the same point --> direction not definable")
+
+    # Radius is larger than the distance between disastern and base station -> take base station
+    radius >= dist && return baseStation
+
+	right = Position(vecDisasterBase.y, -vecDisasterBase.x) # additional offset for the inverse direction (Base -> Disaster) if chain complete
+    resultingPos = disaster + (1 / dist) * (radius * vecDisasterBase + offset * right)
+    return Position(round(resultingPos.x; digits=2), round(resultingPos.y; digits=2))
 end
 
 # Test
 D = Position(3.0, 5.0)
-B = Position(0.0, 3.0)
-C = connector_point(D, B, 3.0)
+B = Position(1, 1)
+C = getPositionOnBaseLine(B, -0.7, 0.4)
 
 println(C)                  # Position(2.683…, 1.341…)
 println(distance(C, D))     # ≈ 3.0
 println(hypot(C.x, C.y))
+
+

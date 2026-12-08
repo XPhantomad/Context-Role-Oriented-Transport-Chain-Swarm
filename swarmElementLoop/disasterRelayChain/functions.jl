@@ -32,7 +32,7 @@ function getDistance(pos1, pos2)
 	return abs(hypot((pos1.x - pos2.x),(pos1.y-pos2.y)))
 end
 
-# git first Object of the Role in the Team
+# get first Object of the Role in the Team
 function getRoleOfTeam(team::DynamicTeam, role::Type)
 	if !isempty(getObjectsOfRole(team, role))
 		return getRole(getObjectsOfRole(team, role)[1], team) # TODO: eliminate magic number 1 --> getRole s OfTeam

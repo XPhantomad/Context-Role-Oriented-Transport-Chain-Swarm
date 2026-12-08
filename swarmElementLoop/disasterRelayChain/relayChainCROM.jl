@@ -82,7 +82,6 @@ end
 	@role NewObserver << Robot [1] begin end
 	@role CurrentObserver << PerceivedRobot [0..1] begin end #  Perceived Observer
 	@role CurrentChainLink << PerceivedRobot [0..1] begin end # Perceived Chain Link, if the Chain is complete and the robot has to follo it to the disaster to support the observer crew
-	@role Disaster << Position [0..1] begin end
 end
 
 @newDynamicTeam ArrangeRelayTeam begin  # required to lead a new Relay Robot along the existing chain to its final position

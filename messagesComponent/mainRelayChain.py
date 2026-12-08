@@ -40,6 +40,7 @@ DETECTABLE = (
     Msg.RelayChainIncomplete,
     Msg.RelayChainComplete,
     Msg.InformedExplorer,
+    Msg.Observer
 )
 # Map of colors and according messages to reduce the IF-cascade for message interpretation
 MSG_BY_COLOR = {m.color: m for m in DETECTABLE}
