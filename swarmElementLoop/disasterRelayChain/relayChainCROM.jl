@@ -1,5 +1,6 @@
 include("../src/Contexts.jl")
 using .Contexts
+using LinearAlgebra
 
 
 abstract type AbstractRobot end
@@ -15,6 +16,10 @@ Base.:-(a::Position, b::Position) = Position(a.x - b.x, a.y - b.y)
 Base.:+(a::Position, b::Position) = Position(a.x + b.x, a.y + b.y)
 Base.:*(s::Real, a::Position)     = Position(s * a.x, s * a.y)
 Base.:*(a::Position, s::Real)     = s * a
+
+# Length and Distance
+LinearAlgebra.norm(a::Position) = hypot(a.x, a.y)
+distance(a::Position, b::Position) = norm(a - b)
 
 mutable struct Robot <: AbstractRobot
 	name::String

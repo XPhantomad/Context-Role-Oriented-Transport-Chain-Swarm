@@ -121,15 +121,15 @@ class ModelImpl(Model):
         if(robot != None): 
             robot.xTarget = float(xTarget)
             robot.yTarget = float(yTarget)
-            print("Target setted " + str (xTarget) + " " + str(yTarget))
+            #print("Target setted " + str (xTarget) + " " + str(yTarget))
             for state in self.states:
                 if(state.getname() == stateName):
                     robot.state = state
-                    print("State setted " + state.getname())
+                    #print("State setted " + state.getname())
             for message in self.messages:
                 if (message.getname() == messageName):
                     robot.message = message
-                    print("LED setted " + message.getledColor())
+                    #print("LED setted " + message.getledColor())
         return False
 
     

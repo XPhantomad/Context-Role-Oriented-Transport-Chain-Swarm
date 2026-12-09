@@ -11,6 +11,7 @@ include("functions.jl")
 # Constants
 RADIUS = 0.7	 # of the Disaster
 RELAY_DISTANCE = 0.7
+ARC_LENGTH = 0.55
 NEST_AND_PREY_LOADING_RANGE = 0.7  # value must be at least the range of the prey light which is around 0.7
 MIN_TRANSFERPOINT_DISTANCE = 0.2   # if to low: robot does not move; if to high: robots never join because of the delayed reaction time
 ROBOT_PROXIMITY = 0.2	# distance to the detected light blob of the other robot sufficient for load transfer procedure 
@@ -92,11 +93,12 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 	end
 	
 	# assign Disaster whenever it is perceived and was not asigned before
-	if getDynamicTeam(DisasterChainTeam, 3) != nothing && infoInMessage(message, msg_Disaster) != false && getObjectsOfRole(getDynamicTeam(DisasterChainTeam, 3), Disaster) == nothing
+	if getDynamicTeam(DisasterChainTeam, 3) != nothing && infoInMessage(message, msg_Disaster) != false && getObjectsOfRole(getDynamicTeam(DisasterChainTeam, 3), Disaster) == []
 		@changeRoles DisasterChainTeam 3 begin
 			infoInMessage(message, msg_Disaster) >> Disaster()
 			# MAYBE TODO: perceived robot with pos Connector(getPositionOnBaseLine(disasterPos, RADIUS))
 		end
+		println("+++++++++++++++++++++++Disaster set------------" * robotSelf.name)
 	end
 
 	# add Information from Single-Robot-Loop into robotSelf data structure of the swarm runtime model
@@ -108,7 +110,7 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 	# ---------------------------------------
 
 	#2. Analyse Messages and Robot Data (State) and change swarm runtime model accordingly 
-	println("START+++++++++")
+	println("START")
 	## 00 If Relay Robot detects a robot between itself and the base-station --> assign this as its successor (not relevant for any important movements, only for ColorFlip when chain is fully established)
 	## 00 If Successor of a Relay has the Color Magenta --> Trigger Chain Flip and switch its color 
 	## 00 If Relay Robot lost one of its Pred or Succ --> Flip Chain back
@@ -128,7 +130,60 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 			perceivedRobot >> InformedExplorer()
 		end
 
+	## 33 Update Observer Arrange Observer: other Observer perceived 
+		# if observer is perceived: assign the currentObserver and disassign the CurrentChainLink
+	elseif hasRole(robotSelf, NewObserver, ArrangeObserverTeam) && infoInMessage(message, msg_Observer) != false
+		# case 1: update to another perceived observer
+		currentObserver = getObjectsOfRole(getDynamicTeam(ArrangeObserverTeam, 77), CurrentObserver)
+		perceivedRobot = PerceivedRobot("dummy", infoInMessage(message, msg_Observer))
+		if currentObserver != []
+			@changeRoles ArrangeObserverTeam 77 begin
+				currentObserver[1] << CurrentObserver
+				perceivedRobot >> CurrentObserver()
+			end
+		else # if an observer is recognized first time
+			@changeRoles ArrangeObserverTeam 77 begin
+				perceivedRobot >> CurrentObserver()
+			end
+		end
+		currentChainLink = getObjectsOfRole(getDynamicTeam(ArrangeObserverTeam, 77), CurrentChainLink)
+		if currentChainLink != [] # if robot perceives observer for the first time and has followed the chain before
+			@changeRoles ArrangeObserverTeam 77 begin
+				currentChainLink[1] << CurrentChainLink
+			end
+			println("currentChainLink disassigned")
+		end
+		println("Current Observer updated")
+		# case 2: correct observer position reached
+		if robotSelf.goalReached && currentObserver != []# TODO check, whether position is really reached
+			disassignRoles(ArrangeObserverTeam, 77)
+			@changeRoles DisasterChainTeam 3 begin
+				currentObserver[] >> Predecessor("incomplete")
+			end
+			println("correct Observer Position reached")
+		end
 
+	## 33 Update Chain Link ArrangeObserver: 
+	# ChainLink or Connector perceived which is farther away from the base station along the complete relay chain
+	elseif hasRole(robotSelf, NewObserver, ArrangeObserverTeam) && getObjectsOfRole(getDynamicTeam(ArrangeObserverTeam, 77), CurrentChainLink) != [] && infoInMessage(message, msg_RelayChainComplete) != false # testing wether the connector is perceived is not necessary, because from the connector one relay should be observable or the disaster is visble 
+		# case 1: robot is beside the chain must be lead to the connector
+		currentChainLink = getObjectsOfRole(getDynamicTeam(ArrangeObserverTeam, 77), CurrentChainLink)[1]
+		perceivedChainLinkPos = infoInMessage(message, Connector) == false ? infoInMessage(message, msg_RelayChainComplete) : infoInMessage(message, msg_Connector)
+		if getDistance(perceivedChainLinkPos, baseStation) > getDistance(currentChainLink.position, baseStation) # TODO: form second distance directly into RoleAttribute of the currentRelay
+			println("update Current ChainLink pos")
+			perceivedRobot = PerceivedRobot("Dummy", perceivedChainLinkPos) 
+			@changeRoles ArrangeObserverTeam 77 begin
+				currentChainLink << CurrentChainLink
+				perceivedRobot >> CurrentChainLink()
+			end
+		# case 2: robot is beside the connector at the first observer position and no other observer is there 
+		elseif robotSelf.goalReached && getObjectsOfRole(getDynamicTeam(DisasterChainTeam, 3), Disaster) != [] # TODO: very critical, if line is not well formed, robot drives into nowhere because of the huge distance
+			disassignRoles(ArrangeObserverTeam, 77)
+			println("First 1111111111111111111 Observer is placed")
+			@changeRoles DisasterChainTeam 3 begin
+				currentChainLink >> Predecessor("incomplete")
+			end
+		end
 
 	## 22 Update Relay ArrangeRelay: Relay perceived which is closer to the base than the current one --> assign new relay (Action updates the goal pos)
 	elseif hasRole(robotSelf, NewRelay, ArrangeRelayTeam) 
@@ -141,66 +196,17 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 				perceivedRobot >> CurrentRelay()
 			end
 			print("CurrentRelay updated")
+			currentRelay = perceivedRobot
 		# if nextRelayPos is reached and no other relay closer to the baseStation found --> disassign ArrangeRelayTeam
-		elseif robotSelf.goalReached #TODO and if position fits the respective relay position
+		elseif robotSelf.goalReached && distance(robotSelf.position, currentRelay.position) #TODO and if position fits the respective relay position
 			@changeRoles DisasterChainTeam 3 begin
 				currentRelay >> Predecessor("incomplete")
 			end
 			disassignRoles(ArrangeRelayTeam, 37)
 			println("final Relay position reached")
 		end
-
-	## 33 Update Observer Arrange Observer: other Observer perceived 
-		# if observer is perceived: assign the currentObserver and disassign the CurrentChainLink
-	elseif hasRole(robotSelf, NewObserver, ArrangeObserverTeam) && infoInMessage(message, msg_Observer) != false
-		# case 1: update to another perceived observer
-		currentObserver = getObjectsOfRole(getDynamicTeam(ArrangeObserverTeam, 77), CurrentObserver)[1]
-		perceivedRobot = PerceivedRobot("dummy", infoInMessage(message, msg_Observer))
-		if currenObserver != nothing
-			@changeRoles ArrangeObserverTeam 77 begin
-				currentObserver << CurrentObserver
-				perceivedRobot >> CurrentObserver()
-			end
-		else 
-			@changeRoles ArrangeObserverTeam 77 begin
-				perceivedRobot >> CurrentObserver()
-			end
-		end
-		currentChainLink = getObjectsOfRole(getDynamicTeam(ArrangeObserverTeam, 77), CurrentChainLink)
-		if currentChainLink != nothing # TODO: improve this bad style or leaf this completely out and don't care about the chain link
-			@changeRoles ArrangeObserverTeam 77 begin
-				currentChainLink[1] << CurrentChainLink
-			end
-			println("currentChainLink disassigned")
-		end
-		println("Current Observer updated")
-		# case 2: correct observer position reached
-		if robotSelf.goalReached # TODO check, whether position is really reached
-			disassignRoles(ArrangeObserverTeam, 77)
-			println("correct Observer Position reached")
-		end
-
-	## 33 Update Chain Link ArrangeObserver: 
-	# ChainLink or Connector perceived which is farther away from the base station along the complete relay chain
-	elseif hasRole(robotSelf, NewObserver, ArrangeObserverTeam) && getObjectsOfRole(getDynamicTeam(ArrangeObserverTeam, 77), CurrentChainLink) != nothing && infoInMessage(message, msg_RelayChainComplete) != false # testing wether the connector is perceived is not necessary, because from the connector one relay should be observable or the disaster is visble 
-		# case 1: robot is beside the chain must be lead to the connector
-		currentChainLink = getObjectsOfRole(getDynamicTeam(ArrangeObserverTeam, 77), CurrentChainLink)[1]
-		perceivedChainLinkPos = infoInMessage(message, Connector) == false ? infoInMessage(message, msg_RelayChainComplete) : infoInMessage(message, msg_Connector)
-		if getDistance(perceivedChainLinkPos, baseStation) > getDistance(currentChainLink.position, baseStation) # TODO: form second distance directly into RoleAttribute of the currentRelay
-			println("update Current ChainLink pos")
-			perceivedRobot = PerceivedRobot("Dummy", perceivedChainLinkPos) 
-			@changeRoles ArrangeObserverTeam 77 begin
-				currentChainLink << CurrentChainLink
-				perceivedRobot >> CurrentChainLink()
-			end
-			print("Current ChainLink updated")
-		# case 2: robot is beside the connector at the first observer position and no other observer is there 
-		elseif robotSelf.goalReached
-			disassignRoles(ArrangeObserverTeam, 77)
-			println("First 1111111111111111111 Observer is placed")
-		end
-	else
-		println("nothing to update ===============================================")
+	# else
+	# 	println("nothing to update ===============================================")
 	end
 
 	# 44 2nd Connector perceives the existing one or an observer 
@@ -242,37 +248,38 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 			# goal fulfilled, when robot is in the distance of MAX-LightRange from another Observer AND perceives another observer/connector not closer than this range 	
 		# SPECIAL Case: Robot perceives only an observer --> drive to it in the first place (Which team? -> ArrangeObserver: Disaster is optional)
 	
-	elseif infoInMessage(message, msg_Observer) != false && !hasRole(robotSelf, Observer, DisasterChainTeam)
+	elseif infoInMessage(message, msg_Observer) != false && getDynamicTeam(DisasterChainTeam, 3) == nothing
+		println("Observer Initially perceeived and Arrangement started")
 		#disassign initial team
 		if getDynamicTeam(InitialTeam, 2) != nothing
 			disassignRoles(InitialTeam, 2)
 		end
-		if getDynamicTeam(DisasterChainTeam, 3) == nothing 
-			@assignRoles DisasterChainTeam 3 begin
-				baseStation >> BaseStation()
-				robotSelf >> Observer()
-			end
-		else
-			@changeRoles DisasterChainTeam 3 begin
-				robotSelf >> Observer()
-			end
+		@assignRoles DisasterChainTeam begin
+			name = 3
+			baseStation >> BaseStation()
+			robotSelf >> Observer()
 		end
+		# else
+		# 	@changeRoles DisasterChainTeam 3 begin
+		# 		robotSelf >> Observer()
+		# 	end
+		# end
 		observer = PerceivedRobot("dummy", infoInMessage(message, msg_Observer))
 		if getDynamicTeam(ArrangeObserverTeam, 77) == nothing 
-			@assignRoles ArrangeObserverTeam 77 begin
+			@assignRoles ArrangeObserverTeam begin
+				name = 77
 				robotSelf >> NewObserver()
 				observer >> CurrentObserver()
 			end
 		else
 			println("This case should never occur------------------unexpected------------")
 		end
-		println("Observer Initially perceeived and Arrangement started")
 		
 
 	# C) Disaster perceived: become first Connector
 		# - assign DisasterChainTeam (robotSelf = Connector, Disaster-pos, Base Station-pos)
 		# Action: drive to the connector Position (has to be calculated and stored directly at assignment - fixed Position)
-	elseif infoInMessage(message, msg_Disaster) != false && infoInMessage(message, msg_Connector)==false && !hasRole(robotSelf, Connector, DisasterChainTeam) 
+	elseif infoInMessage(message, msg_Disaster) != false && infoInMessage(message, msg_Connector)==false && !hasRole(robotSelf, Connector, DisasterChainTeam)  && !hasRole(robotSelf, Observer, DisasterChainTeam)
 		#case 1: former recruit/informed Explorer --> diassign InitialTeam
 		if getDynamicTeam(InitialTeam, 2) !== nothing
 			disassignRoles(InitialTeam, 2)
@@ -303,7 +310,13 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 				robotSelf << Relay
 				robotSelf >> Observer()
 			end
-		end
+		else
+			@assignRoles DisasterChainTeam begin
+				name = 3
+				baseStation >> BaseStation()
+				robotSelf >> Observer()
+			end
+		end 
 		perceivedChainLink = PerceivedRobot("Dummy", infoInMessage(message, msg_RelayChainComplete))
 		@assignRoles ArrangeObserverTeam begin
 			name = 77
@@ -345,7 +358,8 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 	# G) Robot Detects the BaseStation and a part of the Relay Chain:
 		# - assign itself as BaseStationRelay and disassign other Relay Role
 		# - Trigger: CHAIN FLIP!!!!! -------------------------------------------------- 
-	elseif infoInMessage(message, msg_BaseStation)!=false && hasRole(robotSelf, NewRelay, ArrangeRelayTeam)
+	elseif infoInMessage(message, msg_BaseStation)!=false && hasRole(robotSelf, NewRelay, ArrangeRelayTeam) && infoInMessage(message, msg_RelayChainComplete) == false
+		println("BaseStation Connected")
 		@changeRoles DisasterChainTeam 3 begin
 			robotSelf << Relay
 			robotSelf >> BaseStationRelay()
@@ -353,7 +367,6 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 		end
 		disassignRoles(ArrangeRelayTeam, 37)
 
-	
 
 	# H) Chain Flip: if the successor shows RelayChainComplete 
 		# - change role of itself to RelayComplete
@@ -433,34 +446,44 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 
 	elseif hasRole(robotSelf, NewObserver, ArrangeObserverTeam)
 		chainLink = getObjectsOfRole(getDynamicTeam(ArrangeObserverTeam, 77), CurrentChainLink)
-		disaster = getObjectOfRole(getDynamicTeam(DisasterChainTeam, 3), Disaster)
-		currentObserver = getObjectsOfRole(getDynamicTeam(ArrangeObserverTeam, 77), CurrentChainLink)
+		disaster = getObjectsOfRole(getDynamicTeam(DisasterChainTeam, 3), Disaster)
+		currentObserver = getObjectsOfRole(getDynamicTeam(ArrangeObserverTeam, 77), CurrentObserver)
+		println("----------------------------------------------")
+		println(chainLink)
+		println(disaster)
+		println(currentObserver)
+		println("----------------------------------------------")
+
 		
 		# -------------------------- HERE SOME REAL PLANNING TAKES PLACE ----------------------------------------
-		if currentObserver != nothing # Chain Link is disassigned and Disaster should be visible
+		if currentObserver != [] # Chain Link is disassigned and Disaster should be visible
 			# IF CurrenObserver is not present --> drive to the observer Positon on the rigt side of the connector 
-			if disaster != nothing
-				# return calculated subsequent observer position
-				println("tbd")
-				return currentObserver[1].pos, "waiting", msg_BaseStation
+			if disaster != []
+				nextObserverPos = getPositionOnArc(disaster[1], currentObserver[1].position, ARC_LENGTH)
+				return nextObserverPos, "driving", msg_nothing
 			else
 				# drive to the observer: 
-				return currentObserver[1].pos, "driving", msg_nothing
+				return currentObserver[1].position, "driving", msg_nothing
 			end 
 			# otherwise drive to the observer position behind the current one
-		elseif chainLink != nothing 
-			if disaster != nothing
-				# drive to the first observer position beside the connector
-				println(tbd)
-				return chainLink[1].pos, "waiting", msg_BaseStation
+		elseif chainLink != [] 
+			if disaster != []
+				nextObserverPos = getPositionOnArc(disaster[1], chainLink[1].position, ARC_LENGTH)
+				return nextObserverPos, "driving", msg_nothing
 			else 
 				# drive to the subsequent chain link
 				println(chainLink[1].position)
 				# let the robot drive along the chain to a position behind the current farhtes chain link 
-				nextChainLinkPos = getPositionOnBaseLine(chainLink[1].position, -RELAY_DISTANCE-0.2, 0.4) 
+				nextChainLinkPos = getPositionOnBaseLine(chainLink[1].position, -RELAY_DISTANCE-0.2, 0.2) 
 				return nextChainLinkPos, "driving", msg_nothing # TODO -> shift to the end
 			end
 		end
+	
+	elseif hasRole(robotSelf, Observer, DisasterChainTeam)
+		predecessorPos = getObjectsOfRole(getDynamicTeam(DisasterChainTeam, 3), Predecessor)[1].position
+		disaster = getObjectsOfRole(getDynamicTeam(DisasterChainTeam, 3), Disaster)[1]
+		observerPos = getPositionOnArc(disaster, predecessorPos, ARC_LENGTH)
+		return observerPos, "driving", msg_Observer
 
 	elseif hasRole(robotSelf, NewRelay, ArrangeRelayTeam)
 		currentRelayPos = getObjectsOfRole(getDynamicTeam(ArrangeRelayTeam, 37), CurrentRelay)[1].position
