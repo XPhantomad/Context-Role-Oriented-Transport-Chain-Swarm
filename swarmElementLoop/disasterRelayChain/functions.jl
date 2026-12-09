@@ -92,34 +92,20 @@ function sideOfLine(center::Position, point::Position)
     return lineDirection.x * fromCenterToPoint.y - lineDirection.y * fromCenterToPoint.x
 end
 
-function getPositionOnArc(disaster::Position, pointOnArc::Position, arcLength::Real, connectorTolerance::Real = 0.1 * arcLength)
+function getPositionOnArc(disaster::Position, pointOnArc::Position, arcLength::Real, robotPos::Position)
 	global baseStation
 
     # radius results from point on arc and disaster
     radius = distance(disaster, pointOnArc)
     radius == 0 && error("Current position equals the center --> no circle defined")
 
-	# only for double checking
-	baseDistance = distance(disaster, baseStation)
-	baseDistance == 0 && error("Center and BaseStation are at the same point --> line not definable")
-
     angleStep = arcLength / radius
     angleStep > 2π && error("Arc length is larger than the whole circle")
 
-	toBaseStation = baseStation - disaster
-    connector = disaster + (radius / baseDistance) * toBaseStation
+    goClockwise = sideOfLine(disaster, robotPos) < 0
 
-    pointOnArcIsConnector = distance(pointOnArc, connector) <= connectorTolerance
-
-	if pointOnArcIsConnector
-        # special case -> select next Observer Pos randomly on the left or roght side
-        goClockwise = rand(Random.default_rng(), Bool)
-    else
-        goClockwise = sideOfLine(disaster, pointOnArc) < 0
-    end
 	rotationAngle = goClockwise ? -angleStep : angleStep
     nextPoint = rotateVector(disaster, pointOnArc, rotationAngle)
-
 
     return Position(round(nextPoint.x; digits=2), round(nextPoint.y; digits=2))
 end
