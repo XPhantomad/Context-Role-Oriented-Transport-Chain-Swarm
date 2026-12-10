@@ -17,7 +17,7 @@ MIN_TRANSFERPOINT_DISTANCE = 0.2   # if to low: robot does not move; if to high:
 ROBOT_PROXIMITY = 0.2	# distance to the detected light blob of the other robot sufficient for load transfer procedure 
 
 EXPLORATION_POS1 = Position(1.0, -1.0) # do not change to values<0 (otherwise tests may crash)
-EXPLORATION_POS2 = Position(4.0, 2.0) 
+EXPLORATION_POS2 = Position(6.0, 2.0) 
 
 # Message Types
 const CONFIG = normpath(joinpath(@__DIR__, "..", "..", "config", "messages.json"))
@@ -123,12 +123,13 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 
 	# 11 Reset Connector if Obsever or Connector already exists --> assign ArrangeObserverTeam and arrange
 	if hasRole(robotSelf, Connector, DisasterChainTeam) && !robotSelf.goalReached && (infoInMessage(message, msg_Connector) != false || infoInMessage(message, msg_Observer) != false)
+		println("tidy up the connectors")
 		@changeRoles DisasterChainTeam 3 begin
 			robotSelf << Connector
 			robotSelf >> Observer()
 		end
 		perceivedRobotPos = infoInMessage(message, msg_Observer) != false ? infoInMessage(message, msg_Observer) : infoInMessage(message, msg_Connector)
-		perceivedRobot = PerceivedRobot("dummy", infoInMessage(message, msg_Observer))
+		perceivedRobot = PerceivedRobot("dummy", perceivedRobotPos)
 		if getDynamicTeam(ArrangeObserverTeam, 77) == nothing 
 			@assignRoles ArrangeObserverTeam begin
 				name = 77
@@ -166,8 +167,8 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 				perceivedRobot >> CurrentObserver()
 			end
 			currentObserver[1] = perceivedRobot
+			println("Current Observer updated")
 		end
-		println("Current Observer updated")
 		# TOOD MOve to first condition maybe ---- 
 		currentChainLink = getObjectsOfRole(getDynamicTeam(ArrangeObserverTeam, 77), CurrentChainLink)
 		if currentChainLink != [] # if robot perceives observer for the first time and has followed the chain before
@@ -178,7 +179,7 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 		end
 		# ---------------------------------------------------
 		# case 2: correct observer position reached
-		if currentObserver != [] && robotSelf.goalReached && distance(robotSelf.position, currentObserver[1].position)>=0.2 # TODO check, whether position is really reached
+		if currentObserver != [] && robotSelf.goalReached && distance(robotSelf.position, currentObserver[1].position)>=0.2 && infoInMessage(message, msg_Disaster) != false  # TODO check, whether position is really reached
 			disassignRoles(ArrangeObserverTeam, 77)
 			@changeRoles DisasterChainTeam 3 begin
 				currentObserver[1] >> Predecessor("incomplete")
@@ -224,7 +225,7 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 			println("CurrentRelay updated")
 			currentRelay = perceivedRobot
 		# if nextRelayPos is reached and no other relay closer to the baseStation found --> disassign ArrangeRelayTeam
-		elseif robotSelf.goalReached && distance(robotSelf.position, currentRelay.position)>=0.3 
+		elseif robotSelf.goalReached && distance(robotSelf.position, getPositionOnBaseLine(currentRelay.position, RADIUS))<=0.2 
 			#TODO and if position fits the respective relay position IDEA: skip one iteration to wait for an update of the giak reached attribute
 			# Or check with Goal given additionally
 			@changeRoles DisasterChainTeam 3 begin
@@ -498,7 +499,9 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 			# otherwise drive to the observer position behind the current one
 		elseif chainLink != [] 
 			if disaster != []
-				nextObserverPos = getPositionOnArc(disaster[1], chainLink[1].position, ARC_LENGTH, robotSelf.position)
+				println(robotSelf.name*" disaster already known breaks the observer arrangement")
+				# Quick Workaround use the calculated connector Position always 
+				nextObserverPos = getPositionOnArc(disaster[1], getPositionOnBaseLine(disaster[1], RADIUS), ARC_LENGTH, robotSelf.position)
 				return nextObserverPos, "driving", msg_nothing
 			else 
 				# drive to the subsequent chain link
@@ -517,6 +520,7 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 		println(disaster)
 		println("----------------------------------------------")
 		observerPos = getPositionOnArc(disaster, predecessorPos, ARC_LENGTH, robotSelf.position)
+		# TODO: if observer pos == connector Pos --> Ring completed --> send robot away maybe TODO check this earlier when last robot is assigned
 		return observerPos, "driving", msg_Observer
 
 	elseif hasRole(robotSelf, NewRelay, ArrangeRelayTeam)

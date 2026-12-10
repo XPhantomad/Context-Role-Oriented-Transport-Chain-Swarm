@@ -29,7 +29,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 
 BASE = os.getcwd()
-NUM_ROBOTS = 10
+NUM_ROBOTS = 12
 procs = []  # for clean exit
 
 

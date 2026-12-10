@@ -102,10 +102,11 @@ function getPositionOnArc(disaster::Position, pointOnArc::Position, arcLength::R
     angleStep = arcLength / radius
     angleStep > 2π && error("Arc length is larger than the whole circle")
 
-    goClockwise = sideOfLine(disaster, robotPos) < 0
-
-	rotationAngle = goClockwise ? -angleStep : angleStep
-    nextPoint = rotateVector(disaster, pointOnArc, rotationAngle)
+	# Rotate always clockwise to avoid struggling on the opposite place from the observer
+    #goClockwise = sideOfLine(disaster, robotPos) < 0
+	#rotationAngle = goClockwise ? -angleStep : angleStep
+	
+    nextPoint = rotateVector(disaster, pointOnArc, -angleStep)
 
     return Position(round(nextPoint.x; digits=2), round(nextPoint.y; digits=2))
 end
