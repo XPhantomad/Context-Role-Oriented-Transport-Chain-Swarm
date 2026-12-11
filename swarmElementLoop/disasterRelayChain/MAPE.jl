@@ -2,7 +2,7 @@ using JSON
 include("relayChainCROM.jl")
 include("functions.jl")
 
-# Team IDs
+####### Team IDs
 # InitialTeam: 2
 # DisasterChainTeam: 3
 # ArrangeRelayTeam: 37
@@ -42,14 +42,10 @@ hint = nothing
 
 function disassignAllRoles()
     if getRoles(robotSelf) !== nothing
-        #println(keys(getRoles(robotSelf)[nothing]))
-		#disassignRoles(DisasterChainTeam, 3) -> can be left out as far as teams are not nested into each other
-		#if getRoles(robotSelf) !== nothing
 		teams = keys(getRoles(robotSelf)[nothing])
 		for team in teams
 			disassignRoles(typeof(team), team.ID )
 		end
-		#end
     end
 end
 
@@ -110,11 +106,16 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 	# ---------------------------------------
 
 	#2. Analyse Messages and Robot Data (State) and change swarm runtime model accordingly 
-	println("START")
-	## 00 If Relay Robot detects a robot between itself and the base-station --> assign this as its successor (not relevant for any important movements, only for ColorFlip when chain is fully established)
-	## 00 If Successor of a Relay has the Color Magenta --> Trigger Chain Flip and switch its color 
-	## 00 If Relay Robot lost one of its Pred or Succ --> Flip Chain back
-		#--> drive to Pred. Position to close Lack in the Chain (mentioned in Plan step, if no pred is assigned to a relay robot)
+
+	## 00 If Relay Robot lost its Predecessor (no relay is perceived in direction of the disaster)
+		# set predecessor as "missing"
+		# mark itself again as relay (incomplete)
+		# Action: drive to the pred positioin to bridge the gap 
+	#if hasRole(robotSelf, RelayComplete, DisasterChainTeam) && 
+		
+	# TODO: 
+		#- COnnector and Disaster perceived and in relay position --> change to arrange relay
+
 
 	# 11 Reset Recruit to Explorer, if Informed Robot was lost
 	if hasRole(robotSelf, Recruit, InitialTeam) && infoInMessage(message, msg_InformedExplorer) == false 
@@ -123,7 +124,7 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 
 	# 11 Reset Connector if Obsever or Connector already exists --> assign ArrangeObserverTeam and arrange
 	if hasRole(robotSelf, Connector, DisasterChainTeam) && !robotSelf.goalReached && (infoInMessage(message, msg_Connector) != false || infoInMessage(message, msg_Observer) != false)
-		println("tidy up the connectors")
+		log("disassign duplicate connector")
 		@changeRoles DisasterChainTeam 3 begin
 			robotSelf << Connector
 			robotSelf >> Observer()
@@ -137,13 +138,13 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 				perceivedRobot >> CurrentObserver()
 			end
 		else
-			println("This case should never occur------------------unexpected------------")
+			log("This case should never occur------------------unexpected------------")
 		end
 
 
 	# 11 Update Recruit, if Informed Robot moves
 	elseif hasRole(robotSelf, Recruit, InitialTeam) && infoInMessage(message, msg_InformedExplorer) != false 
-		println("update perceived Informed Explorer for Recruit -------------------")
+		log("update Informed Explorer for Recruit ")
 		perceivedRobot = PerceivedRobot("Dummy", infoInMessage(message, msg_InformedExplorer)) 
 		@changeRoles InitialTeam 2 begin
 			getObjectsOfRole(getDynamicTeam(InitialTeam, 2), InformedExplorer)[1] << InformedExplorer
@@ -161,21 +162,23 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 				perceivedRobot >> CurrentObserver()
 			end
 			currentObserver[1] = perceivedRobot
+			#robotSelf.goalGiven = false
 		elseif getDistance(perceivedRobot.position, baseStation) > getDistance(currentObserver[1].position, baseStation)
 			@changeRoles ArrangeObserverTeam 77 begin
 				currentObserver[1] << CurrentObserver
 				perceivedRobot >> CurrentObserver()
 			end
 			currentObserver[1] = perceivedRobot
-			println("Current Observer updated")
+			log("Current Observer updated")
+			#robotSelf.goalGiven = false
 		end
-		# TOOD MOve to first condition maybe ---- 
+		# TODO MOve to first condition maybe?? ---- 
 		currentChainLink = getObjectsOfRole(getDynamicTeam(ArrangeObserverTeam, 77), CurrentChainLink)
 		if currentChainLink != [] # if robot perceives observer for the first time and has followed the chain before
 			@changeRoles ArrangeObserverTeam 77 begin
 				currentChainLink[1] << CurrentChainLink
 			end
-			println("currentChainLink disassigned")
+			log("currentChainLink disassigned")
 		end
 		# ---------------------------------------------------
 		# case 2: correct observer position reached
@@ -184,7 +187,7 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 			@changeRoles DisasterChainTeam 3 begin
 				currentObserver[1] >> Predecessor("incomplete")
 			end
-			println("correct Observer Position reached JOJOJOJOJOJOJJOJOJOJOJOJOJJOJOJOJOJOJJOJOJOJOJOJOJOJOJJJOJO")
+			log("correct Observer Position reached JOJOJOJOJOJOJJOJOJOJOJOJOJJOJOJOJOJOJJOJOJOJOJOJOJOJOJJJOJO")
 		end
 
 	## 33 Update Chain Link ArrangeObserver: 
@@ -194,7 +197,7 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 		currentChainLink = getObjectsOfRole(getDynamicTeam(ArrangeObserverTeam, 77), CurrentChainLink)[1]
 		perceivedChainLinkPos = infoInMessage(message, msg_Connector) == false ? infoInMessage(message, msg_RelayChainComplete) : infoInMessage(message, msg_Connector)
 		if getDistance(perceivedChainLinkPos, baseStation) > getDistance(currentChainLink.position, baseStation) # TODO: form second distance directly into RoleAttribute of the currentRelay
-			println("update Current ChainLink pos")
+			log("update Current ChainLink pos")
 			perceivedRobot = PerceivedRobot("Dummy", perceivedChainLinkPos) 
 			@changeRoles ArrangeObserverTeam 77 begin
 				currentChainLink << CurrentChainLink
@@ -204,12 +207,12 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 		# case 2: robot is beside the connector at the first observer position and no other observer is there 
 		elseif robotSelf.goalReached && getObjectsOfRole(getDynamicTeam(DisasterChainTeam, 3), Disaster) != [] && infoInMessage(message, msg_Connector) != false # TODO: very critical, if line is not well formed, robot drives into nowhere because of the huge distance
 			disassignRoles(ArrangeObserverTeam, 77)
-			println("First 1111111111111111111 Observer is placed")
+			log("First 1111111111111111111 Observer is placed")
 			@changeRoles DisasterChainTeam 3 begin
 				currentChainLink >> Predecessor("incomplete")
 			end
 		else
-			println("never stop here!!!")
+			log("never stop here!!!")
 		end
 
 	## 22 Update Relay ArrangeRelay: Relay perceived which is closer to the base than the current one --> assign new relay (Action updates the goal pos)
@@ -222,7 +225,7 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 				currentRelay << CurrentRelay
 				perceivedRobot >> CurrentRelay()
 			end
-			println("CurrentRelay updated")
+			log("CurrentRelay updated")
 			currentRelay = perceivedRobot
 		# if nextRelayPos is reached and no other relay closer to the baseStation found --> disassign ArrangeRelayTeam
 		elseif robotSelf.goalReached && distance(robotSelf.position, getPositionOnBaseLine(currentRelay.position, RADIUS))<=0.2 
@@ -232,7 +235,7 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 				currentRelay >> Predecessor("incomplete")
 			end
 			disassignRoles(ArrangeRelayTeam, 37)
-			println("final Relay position reached")
+			log("final Relay position reached")
 		end
 	# else
 	# 	println("nothing to update ===============================================")
@@ -265,7 +268,7 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 			perceivedRobot >> InformedExplorer()
 			robotSelf >> Recruit()
 		end 
-		println("become recruit and follow informed explorer")
+		log("become recruit and follow informed explorer")
 		
 		
 		
@@ -278,7 +281,7 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 		# SPECIAL Case: Robot perceives only an observer --> drive to it in the first place (Which team? -> ArrangeObserver: Disaster is optional)
 	
 	elseif infoInMessage(message, msg_Observer) != false && getDynamicTeam(DisasterChainTeam, 3) == nothing
-		println("Observer Initially perceeived and Arrangement started")
+		log("Observer Initially perceeived and Arrangement started")
 		#disassign initial team
 		if getDynamicTeam(InitialTeam, 2) != nothing
 			disassignRoles(InitialTeam, 2)
@@ -288,11 +291,7 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 			baseStation >> BaseStation()
 			robotSelf >> Observer()
 		end
-		# else
-		# 	@changeRoles DisasterChainTeam 3 begin
-		# 		robotSelf >> Observer()
-		# 	end
-		# end
+		#robotSelf.goalGiven = false
 		perceivedObserver = PerceivedRobot("dummy", infoInMessage(message, msg_Observer))
 		if getDynamicTeam(ArrangeObserverTeam, 77) == nothing 
 			@assignRoles ArrangeObserverTeam begin
@@ -301,7 +300,7 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 				perceivedObserver >> CurrentObserver()
 			end
 		else
-			println("This case should never occur------------------unexpected------------")
+			log("This case should never occur------------------unexpected------------")
 		end
 	
 	
@@ -310,6 +309,7 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 		# - assign DisasterChainTeam (robotSelf = Connector, Disaster-pos, Base Station-pos)
 		# Action: drive to the connector Position (has to be calculated and stored directly at assignment - fixed Position)
 	elseif infoInMessage(message, msg_Disaster) != false && infoInMessage(message, msg_Connector)==false && !hasRole(robotSelf, Connector, DisasterChainTeam)  && !hasRole(robotSelf, Observer, DisasterChainTeam)
+		log("disaster perceived become Connector")
 		#case 1: former recruit/informed Explorer --> diassign InitialTeam
 		if getDynamicTeam(InitialTeam, 2) !== nothing
 			disassignRoles(InitialTeam, 2)
@@ -325,7 +325,7 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 			end
 		else
 		# TODO: handle the case when the robot is a relay and the connector fails --> relay drives to replace the connector and is in DisasterchainTeam
-			println("unexpected case at connector assignment ---------------------------  ---------")	
+			log("unexpected case at connector assignment ---------------------------  ---------")	
 			println(getRoles(robotSelf))
 		end
 	
@@ -353,14 +353,15 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 			robotSelf >> NewObserver()
 			perceivedChainLink >> CurrentChainLink()
 		end
-		println("arrange observer started from Completet Chain on")
+		#robotSelf.goalGiven = false
+		log("arrange observer started from Completet Chain on")
 
 
 	# F) Perceive part of the Relay Chain (or Connector) without being part of it
 		# - assign itself as Connector in the DisasterChainTeam and additionally in the RelayArrange Team
 		# Action: drive to free position in direction of the BaseStation
 	elseif getDynamicTeam(DisasterChainTeam, 3) == nothing && (infoInMessage(message, msg_Connector) != false || infoInMessage(message, msg_RelayChainIncomplete) != false)
-		println(robotSelf.name * " become a relay")
+		log("become a relay")
 		# case 1: former recruit/informed Explorer --> diassign InitialTeam
 		if getDynamicTeam(InitialTeam, 2) !== nothing
 			disassignRoles(InitialTeam, 2)
@@ -380,8 +381,9 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 				robotSelf >> NewRelay()
 				perceivedRobot >> CurrentRelay() # assign the perceived relay, the robot has drive past 
 			end
+			#robotSelf.goalGiven = false
 		else
-			println("unexpected case - --------------------------- "*robotSelf.name *"---------")	
+			log("unexpected case - ------------------------------------")	
 			println(getRoles(robotSelf))
 		end
 	
@@ -390,12 +392,13 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 		# - assign itself as BaseStationRelay and disassign other Relay Role
 		# - Trigger: CHAIN FLIP!!!!! -------------------------------------------------- 
 	elseif infoInMessage(message, msg_BaseStation)!=false && hasRole(robotSelf, NewRelay, ArrangeRelayTeam) && infoInMessage(message, msg_RelayChainComplete) == false
-		println("BaseStation Connected")
+		log("BaseStation Connected")
 		@changeRoles DisasterChainTeam 3 begin
 			robotSelf << Relay
 			robotSelf >> BaseStationRelay()
 			currentRelay >> Predecessor("incomplete")
 		end
+
 		disassignRoles(ArrangeRelayTeam, 37)
 
 
@@ -407,7 +410,7 @@ function mapeLoop(dataMiddle, message, timeout) #::Tuple{Union{Position, Nothing
 			robotSelf << Relay
 			robotSelf >> RelayComplete()
 		end
-		println("switch to complete")
+		log("switch Relay to complete")
 	end
 
 	#3. Plan:

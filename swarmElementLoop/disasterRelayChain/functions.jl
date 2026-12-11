@@ -11,6 +11,11 @@ using Random
 # 	return false
 # end
 
+# log-function
+function log(message, value=" ")
+	println(robotSelf.name * " " * message * "value" * string(value)) 
+end
+
 # Check, if the message contains the requested information and in case return one or all attached position(s)
 function infoInMessage(message, text, text2=" ")
 	result = nothing

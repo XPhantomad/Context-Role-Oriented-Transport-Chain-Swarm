@@ -21,3 +21,5 @@ deactivateContext(Charging)
 activateContext(Banking)
 
 @context Banking increase()
+
+println(string(nothing))

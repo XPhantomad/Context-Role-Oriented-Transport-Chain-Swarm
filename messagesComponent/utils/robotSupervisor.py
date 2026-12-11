@@ -50,7 +50,7 @@ class RobotMessage(Node):
                 self.globalLightAngle = entry.angle
                 max_value = entry.value
         if max_value != 0 or max_value <= 0.63:
-             # lightValue increases with decreasing distance (linreg with 3 value pairs returns these numbers)
+            # lightValue increases with decreasing distance (linreg with 3 value pairs returns these numbers)
             self.globalLightDist = (-7.242*max_value + 4.603)*100
         else:
             self.globalLightDist = 0.0

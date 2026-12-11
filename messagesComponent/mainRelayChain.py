@@ -77,50 +77,18 @@ while(True):
     
     messageList = []
     if blobs != []:
-        filteredBlobs= {}  # dict: color -> blob mit kleinster Distanz
 
         for blob in blobs:
-            # Filter out blobs behind the robot
-            #if -1.3 < blob.angle < 1.3:
-                # take the blob, if the color is not in the dict or if it is closer than the former blob with this color
-                if blob.color not in filteredBlobs or blob.distance < filteredBlobs[blob.color].distance:
-                    filteredBlobs[blob.color] = blob
-
-        # interpret the sorted blobs to messages
-        for color, blob in filteredBlobs.items():
+            # interpret the blobs to messages
             xAbs, yAbs = getGlobalCoordinates(blob.angle, blob.distance)
-
-            msg = MSG_BY_COLOR.get(color)
+            msg = MSG_BY_COLOR.get(blob.color)
             if msg:
                 messageList.append([msg.name, xAbs, yAbs])
-            # if color == "yellow":
-            #     messageList.append([msg_Disaster, xAbs, yAbs])
-            # elif color == "orange":
-            #     messageList.append([msg_BaseStation, xAbs, yAbs])
-            # elif color == "red" and not any(msg[0] == msg_Connector for msg in messageList):
-            #     messageList.append([msg_Connector, xAbs, yAbs])
-            # elif color == "cyan" and not any(msg[0] == msg_RelayChainIncomplete for msg in messageList):
-            #     messageList.append([msg_RelayChainIncomplete, xAbs, yAbs])
-            # elif color == "green":
-            #     messageList.append([msg_RelayChainComplete, xAbs, yAbs])
-            # elif color == "white":
-            #     messageList.append([msg_InformedExplorer, xAbs, yAbs])
             
-        if messageList == []:                           # outdent for flocking
+        if messageList == []:                      
             messageList.append([Msg.Nothing.name, 0, 0])
 
-    # # EXTRA Flocking
-    # angle = robotSupervisor.getGlobalLightAngle() 
-    # dist = robotSupervisor.getGlobalLightDist()
-    # if angle != 0.0 and dist != 0.0:
-    #     xAbs, yAbs = getGlobalCoordinates(angle, dist) 
-    #     messageList.append([msg_GlobalLight, xAbs, yAbs])
-
-    # if messageList != messageList_old:
-    #     print(json.dumps(messageList))
-    # messageList_old = messageList
-
-        udpClientSocket.send(str.encode(json.dumps(messageList)+ "\n"))  # outdent for Flocking
+        udpClientSocket.send(str.encode(json.dumps(messageList)+ "\n"))  
     blobs_old = blobs
     
     # end = time.time()

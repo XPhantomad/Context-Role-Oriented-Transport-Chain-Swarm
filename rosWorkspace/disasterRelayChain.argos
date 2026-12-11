@@ -92,22 +92,23 @@
 
     <!-- Place a foot-bot in the origin and bind it to the controller -->
     
-    <light id="Disaster"
+    <!--light id="Disaster"
            position="5,1,0.2"
            orientation="0,0,0"
            color="yellow"
            intensity="2.0"
-           medium="leds" />
+           medium="leds" /-->
     <light id="BaseStation"
            position="1,1.2,0.2"
            orientation="0,0,0"
            color="orange"
            intensity="1.0"
            medium="leds" />
-    <!--foot-bot id="Nest">
-      <body position="-3,1.2,0" orientation="0,0,0" />    
+
+    <foot-bot id="Disaster">
+      <body position="5,1,0" orientation="0,0,0" />    
       <controller config="lrb"/>
-    </foot-bot-->
+    </foot-bot>
 
     <distribute>
       <position method="uniform" min="0,-2,0" max="5,3,0" />
